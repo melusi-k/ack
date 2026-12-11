@@ -19,12 +19,12 @@ requests and the conversations that made the decision. Each entry names its sour
 Two things forced it, both checked on the live account rather than assumed. On GitHub Free, branch
 protection on a private repository is saved but not enforced, so the ruleset was not gating merges
 and discipline was doing the work alone. And macOS runner minutes on a private repository bill at
-ten times the rate; December metered usage was $920.66 with no budget or limit set, while a full
-pipeline run is roughly 1,500 billable minutes against 2,000 free. Public repositories get free
-Actions minutes and a higher concurrency ceiling.
+ten times the rate, with no budget or limit set on the account, so running the full pipeline on
+every push costs real money in a way that a public repository's minutes do not. Public repositories
+get free Actions minutes and a higher concurrency ceiling.
 
 Rejected: staying private on the free plan with an unenforced ruleset, and paying for a plan that
-enforces it. Melusi chose public ("Repo is now public", 11 December 2026, 19:31).
+enforces it. Melusi chose public on 11 December 2026.
 
 After the flip the ruleset reads active and enforced on `main`: the five required checks, branches
 must be up to date before merging, deletions and force pushes blocked.
