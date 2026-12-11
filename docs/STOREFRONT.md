@@ -26,25 +26,31 @@ is therefore a change of configuration, not a rewrite.
 
 ## Connecting the store
 
-Two build settings carry the connection, and both are empty in `project.yml`:
+The connection is two build settings, read through the generated Info.plist keys
+`ShopifyShopDomain` and `ShopifyStorefrontToken`:
 
-| Setting | Becomes Info.plist key |
-|---|---|
-| `SHOPIFY_SHOP_DOMAIN` | `ShopifyShopDomain` |
-| `SHOPIFY_STOREFRONT_TOKEN` | `ShopifyStorefrontToken` |
+- `Config/Storefront.xcconfig` is committed and is the template. It sets the public shop domain and
+  leaves the token empty, so a clean checkout builds the fixture catalogue. It also optionally
+  includes `Config/Storefront.local.xcconfig`, which is gitignored.
+- `Config/Storefront.local.xcconfig` carries the token. It is written by
+  `scripts/generate-storefront-config.sh`, either locally or in CI, and is never committed.
+  `Config/.gitignore` keeps it out of the tree.
 
-`StorefrontConfiguration.load()` reads them at launch. When either is missing or empty the app uses
-`FixtureStorefrontClient` and labels what it shows as sample data. Set both, for example:
+For a local or device build that reads the live store:
 
 ```sh
-xcodebuild build -project ack.xcodeproj -scheme Ack \
-  SHOPIFY_SHOP_DOMAIN=ackermans-za.myshopify.com \
-  SHOPIFY_STOREFRONT_TOKEN=<public storefront token> \
-  -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+SHOPIFY_STOREFRONT_TOKEN=<storefront token> SHOPIFY_SHOP_DOMAIN=ackermans-za.myshopify.com \
+  bash scripts/generate-storefront-config.sh
+xcodegen generate
 ```
 
-Neither value belongs in the repository: the domain is public, the token is public-facing but still
-belongs to the store's admin, and the repo is the wrong place for either.
+In CI the same script runs before the project is generated, with `SHOPIFY_STOREFRONT_TOKEN` supplied
+from repository configuration. With no token set it removes the local file and the build uses the
+fixture.
+
+**The token never goes into a tracked file.** `scripts/check-review-rules.sh` fails the run if a
+non-empty `SHOPIFY_STOREFRONT_TOKEN` appears anywhere in the tree, and that check has no baseline:
+the first committed token is a red build. The domain is public and lives in the template.
 
 The token is created in the store's admin under **Apps and sales channels → Develop apps**, with the
 unauthenticated Storefront API scopes. The app only needs read access to products, collections and

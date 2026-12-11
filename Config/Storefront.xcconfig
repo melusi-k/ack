@@ -1,0 +1,14 @@
+// The store connection, as build settings the app reads through its generated Info.plist.
+//
+// This file is committed and must never carry a token. It sets the public shop domain and leaves
+// the token empty, so a checkout without a local override builds the fixture catalogue.
+//
+// For a build that reads the live store, either run scripts/generate-storefront-config.sh with
+// SHOPIFY_STOREFRONT_TOKEN in the environment, or write the same two lines by hand into
+// Config/Storefront.local.xcconfig. That file is gitignored (see Config/.gitignore), and CI
+// generates it from the repository secret.
+
+#include? "Storefront.local.xcconfig"
+
+SHOPIFY_SHOP_DOMAIN = ackermans-za.myshopify.com
+SHOPIFY_STOREFRONT_TOKEN =

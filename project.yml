@@ -17,11 +17,6 @@ settings:
     CODE_SIGNING_ALLOWED: NO
     MARKETING_VERSION: "0.1"
     CURRENT_PROJECT_VERSION: "1"
-    # The store connection. Both are empty here, so the app runs on the fixture catalogue and says
-    # so on screen. Supply them to read the live shop; neither belongs in the repository.
-    # See docs/STOREFRONT.md.
-    SHOPIFY_SHOP_DOMAIN: ""
-    SHOPIFY_STOREFRONT_TOKEN: ""
 
 targets:
   Ack:
@@ -29,6 +24,8 @@ targets:
     platform: iOS
     sources:
       - path: Sources/Ack
+    configFiles:
+      Ack: Config/Storefront.xcconfig
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.melusi.ack
