@@ -5,25 +5,133 @@ import Observation
 @MainActor
 @Observable
 final class ShopStore {
+    /// What the catalogue screen should say about the load it is showing.
+    enum CatalogueState: Equatable {
+        case idle
+        case loading
+        case loaded
+        case failed(String)
+    }
+
+    static let pageSize = 12
+
     private(set) var products: [Product]
+    private(set) var collections: [StorefrontCollection]
     private(set) var bag: [BagLine] = []
+    private(set) var catalogueState: CatalogueState = .idle
+
+    /// True when what is on screen is the bundled sample rather than the live store.
+    let isSampleCatalogue: Bool
 
     var searchText: String = ""
-    var selectedCollection: ProductCollection?
+    private(set) var selectedCollectionHandle: String?
 
-    init(products: [Product] = Product.sampleCatalogue) {
+    private let client: StorefrontClient?
+    private var nextCursor: String?
+
+    init(
+        client: StorefrontClient? = nil,
+        products: [Product] = Product.fixtureCatalogue,
+        collections: [StorefrontCollection] = StorefrontCollection.builtIn,
+        isSampleCatalogue: Bool = false
+    ) {
+        self.client = client
         self.products = products
+        self.collections = collections
+        self.isSampleCatalogue = isSampleCatalogue
+    }
+
+    /// The selected department, for code that thinks in the collections the app models.
+    var selectedCollection: ProductCollection? {
+        get { selectedCollectionHandle.flatMap(ProductCollection.init(rawValue:)) }
+        set { selectedCollectionHandle = newValue?.rawValue }
     }
 
     /// Products matching the selected collection and the current search text.
     var visibleProducts: [Product] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         return products.filter { product in
-            let matchesCollection = selectedCollection == nil || product.collection == selectedCollection
+            let matchesCollection = selectedCollectionHandle == nil
+                || product.collection.rawValue == selectedCollectionHandle
             let matchesQuery = query.isEmpty || product.title.localizedCaseInsensitiveContains(query)
             return matchesCollection && matchesQuery
         }
     }
+
+    /// True when the store has another page of products to ask for.
+    var canLoadMore: Bool { nextCursor != nil }
+
+    // MARK: - Catalogue
+
+    func loadCatalogue() async {
+        guard let client else {
+            catalogueState = .loaded
+            return
+        }
+
+        catalogueState = .loading
+        do {
+            let loadedCollections = try await client.collections(first: 20)
+            if loadedCollections.isEmpty == false {
+                collections = loadedCollections
+            }
+            let page = try await client.products(
+                inCollection: selectedCollectionHandle,
+                first: Self.pageSize,
+                after: nil
+            )
+            products = page.products
+            nextCursor = page.hasNextPage ? page.endCursor : nil
+            catalogueState = .loaded
+        } catch {
+            nextCursor = nil
+            catalogueState = .failed(Self.message(for: error))
+        }
+    }
+
+    func loadNextPage() async {
+        guard let client, let cursor = nextCursor else { return }
+        do {
+            let page = try await client.products(
+                inCollection: selectedCollectionHandle,
+                first: Self.pageSize,
+                after: cursor
+            )
+            append(page.products)
+            nextCursor = page.hasNextPage ? page.endCursor : nil
+        } catch {
+            nextCursor = nil
+            catalogueState = .failed(Self.message(for: error))
+        }
+    }
+
+    func selectCollection(_ handle: String?) async {
+        guard handle != selectedCollectionHandle else { return }
+        selectedCollectionHandle = handle
+        await loadCatalogue()
+    }
+
+    private func append(_ incoming: [Product]) {
+        let known = Set(products.map(\.id))
+        products.append(contentsOf: incoming.filter { known.contains($0.id) == false })
+    }
+
+    /// A sentence for the shopper, not an error code.
+    static func message(for error: Error) -> String {
+        guard let storefrontError = error as? StorefrontError else {
+            return "Something went wrong loading the shop."
+        }
+        switch storefrontError {
+        case .notConfigured:
+            return "The shop is not connected yet."
+        case .transport:
+            return "The shop could not be reached. Check your connection and try again."
+        case .decoding:
+            return "The shop sent something this app could not read."
+        }
+    }
+
+    // MARK: - Bag
 
     var bagCount: Int {
         bag.reduce(0) { $0 + $1.quantity }
