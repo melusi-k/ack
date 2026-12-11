@@ -27,7 +27,7 @@ struct FixtureStorefrontClient: StorefrontClient {
     func products(inCollection handle: String?, first: Int, after: String?) async throws -> ProductPage {
         let matching: [Product]
         if let handle {
-            matching = catalogue.filter { $0.collection.rawValue == handle }
+            matching = catalogue.filter { $0.collectionHandles.contains(handle) }
         } else {
             matching = catalogue
         }

@@ -14,7 +14,17 @@ struct ContentView: View {
     var body: some View {
         TabView {
             Tab("Shop", systemImage: "square.grid.2x2.fill") {
-                HomeFeedView(source: Self.homeContent, client: client)
+                NavigationStack {
+                    HomeFeedView(source: Self.homeContent, client: client)
+                        .navigationDestination(for: ShopRoute.self) { route in
+                            switch route {
+                            case .catalogue(let handle):
+                                ShopView(initialDepartmentHandle: handle)
+                            case .product(let product):
+                                ProductDetailView(product: product)
+                            }
+                        }
+                }
             }
             Tab("Search", systemImage: "magnifyingglass") {
                 SearchView()
