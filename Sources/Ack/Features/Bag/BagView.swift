@@ -1,7 +1,11 @@
 import SwiftUI
+import ShopifyCheckoutKit
 
 struct BagView: View {
     @Environment(ShopStore.self) private var shop
+
+    @State private var isPresentingCheckout = false
+    @State private var checkoutFailure: String?
 
     var body: some View {
         NavigationStack {
@@ -34,7 +38,56 @@ struct BagView: View {
                 }
             }
             .navigationTitle("Bag")
+            .sheet(isPresented: $isPresentingCheckout) {
+                checkoutSheet
+            }
+            .alert(
+                "Checkout could not open",
+                isPresented: Binding(
+                    get: { checkoutFailure != nil },
+                    set: { if $0 == false { checkoutFailure = nil } }
+                )
+            ) {
+                Button("OK", role: .cancel) { checkoutFailure = nil }
+            } message: {
+                Text(checkoutFailure ?? "")
+            }
         }
+    }
+
+    /// The store's own checkout, presented by Shopify's Checkout Kit. Signing in and payment both
+    /// happen inside this sheet; the app never sees a card or creates an order.
+    @ViewBuilder
+    private var checkoutSheet: some View {
+        if let url = shop.handoff.checkoutURL {
+            ShopifyCheckout(checkout: url)
+                .title("Checkout")
+                .onComplete { _ in
+                    // Completion can arrive more than once for one checkout, so clearing the bag
+                    // is idempotent on the handoff's own URL.
+                    shop.completeCheckout(id: url.absoluteString)
+                }
+                .onDismiss {
+                    isPresentingCheckout = false
+                }
+                .onFail { event in
+                    checkoutFailure = Self.message(for: event.error)
+                }
+                .ignoresSafeArea()
+        } else {
+            ContentUnavailableView(
+                "Checkout cannot be started",
+                systemImage: "exclamationmark.triangle",
+                description: Text(shop.handoff.message)
+            )
+        }
+    }
+
+    private static func message(for error: Error) -> String {
+        let text = String(describing: error)
+        return text.isEmpty
+            ? "The store's checkout stopped before it opened."
+            : "The store's checkout stopped before it opened: \(text)"
     }
 
     private var lineCountLabel: String {
@@ -60,12 +113,14 @@ struct BagView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
-            Button(shop.handoff.buttonTitle) {}
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .frame(maxWidth: .infinity)
-                .disabled(shop.canStartCheckout == false)
-                .accessibilityHint(shop.handoff.message)
+            Button(shop.handoff.buttonTitle) {
+                isPresentingCheckout = true
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .frame(maxWidth: .infinity)
+            .disabled(shop.canStartCheckout == false)
+            .accessibilityHint(shop.handoff.message)
             Text(shop.handoff.message)
                 .font(.footnote)
                 .foregroundStyle(.secondary)

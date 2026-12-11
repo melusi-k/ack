@@ -8,12 +8,22 @@ struct BagLine: Identifiable, Hashable, Sendable {
     /// How many the store said it had of this exact variant when the line was added, when it said.
     /// Nil means the store reported no count, and the line is not capped on a guess.
     var stockLimit: Int?
+    /// The Storefront id of the exact variant in this line, kept so the bag can be handed to the
+    /// store's checkout as a cart permalink without guessing which variant a size is.
+    var variantID: String?
 
-    init(product: Product, size: String, quantity: Int, stockLimit: Int? = nil) {
+    init(
+        product: Product,
+        size: String,
+        quantity: Int,
+        stockLimit: Int? = nil,
+        variantID: String? = nil
+    ) {
         self.product = product
         self.size = size
         self.quantity = quantity
         self.stockLimit = stockLimit
+        self.variantID = variantID
     }
 
     var id: String { "\(product.id)#\(size)" }

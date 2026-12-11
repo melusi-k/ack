@@ -18,6 +18,11 @@ settings:
     MARKETING_VERSION: "0.1"
     CURRENT_PROJECT_VERSION: "1"
 
+packages:
+  CheckoutKit:
+    url: https://github.com/Shopify/checkout-kit
+    exactVersion: 4.2.0
+
 targets:
   Ack:
     type: application
@@ -53,6 +58,11 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         ShopifyShopDomain: $(SHOPIFY_SHOP_DOMAIN)
         ShopifyStorefrontToken: $(SHOPIFY_STOREFRONT_TOKEN)
+    dependencies:
+      # Shopify's own checkout sheet. It presents the store's hosted checkout, so payment and
+      # sign-in stay with Shopify and the app never sees a card or creates an order.
+      - package: CheckoutKit
+        product: ShopifyCheckoutKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.melusi.ack
