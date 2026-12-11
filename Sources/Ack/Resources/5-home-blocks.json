@@ -1,0 +1,66 @@
+{
+  "capturedFrom": "https://www.ackermans.co.za/",
+  "capturedAt": "2026-12-11",
+  "blocks": [
+    {
+      "kind": "category_strip",
+      "heading": "Shop our Trending Categories",
+      "position": 1,
+      "sourceURL": "https://www.ackermans.co.za/",
+      "tiles": [
+        {
+          "title": "A-List",
+          "collectionHandle": "a-list",
+          "imageURL": "https://www.ackermans.co.za/cdn/shop/files/Untitled_design_-_2026-12-08T113502.602.png?width=400"
+        },
+        {
+          "title": "Newborn",
+          "collectionHandle": "baby-newborn",
+          "imageURL": "https://www.ackermans.co.za/cdn/shop/files/Untitled_design_-_2026-11-26T103317.712.png?width=400"
+        },
+        {
+          "title": "Younger Boys",
+          "collectionHandle": "kids-younger-boys",
+          "imageURL": "https://www.ackermans.co.za/cdn/shop/files/Untitled_design_-_2026-11-26T104226.577.png?width=400"
+        },
+        {
+          "title": "Younger Girls",
+          "collectionHandle": "kids-younger-girls",
+          "imageURL": "https://www.ackermans.co.za/cdn/shop/files/Untitled_design_-_2026-11-26T103844.383.png?width=400"
+        }
+      ]
+    },
+    {
+      "kind": "carousel",
+      "heading": "New Arrivals",
+      "collectionHandle": "new-arrivals",
+      "linkURL": "https://www.ackermans.co.za/collections/new-arrivals",
+      "position": 2,
+      "sourceURL": "https://www.ackermans.co.za/"
+    },
+    {
+      "kind": "carousel",
+      "heading": "The Essentials Shop",
+      "collectionHandle": "the-essentials-shop",
+      "linkURL": "https://www.ackermans.co.za/collections/the-essentials-shop",
+      "position": 3,
+      "sourceURL": "https://www.ackermans.co.za/"
+    },
+    {
+      "kind": "promo",
+      "heading": "Holiday Mode On",
+      "imageURL": "https://www.ackermans.co.za/cdn/shop/files/HP_-_Banner_F_Pre_Kids_-_Desktop_576x768_04edafef-2d3e-4470-a2fa-bb7677f6972f.jpg?width=1200",
+      "linkURL": "https://www.ackermans.co.za/collections/the-resort-shop",
+      "position": 4,
+      "sourceURL": "https://www.ackermans.co.za/"
+    },
+    {
+      "kind": "hero",
+      "heading": "Financial Services",
+      "imageURL": "https://www.ackermans.co.za/cdn/shop/files/Banner_K_copy_2_152eb879-4e9d-43f5-b77a-5245ad4cf6ad.jpg?width=1600",
+      "linkURL": "https://www.ackermans.co.za/pages/financial-solutions",
+      "position": 5,
+      "sourceURL": "https://www.ackermans.co.za/"
+    }
+  ]
+}
