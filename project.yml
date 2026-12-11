@@ -25,7 +25,9 @@ targets:
     sources:
       - path: Sources/Ack
     configFiles:
-      Ack: Config/Storefront.xcconfig
+      # XcodeGen keys configFiles by build configuration, not by target.
+      Debug: Config/Storefront.xcconfig
+      Release: Config/Storefront.xcconfig
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.melusi.ack
