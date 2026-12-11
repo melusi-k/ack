@@ -7,14 +7,18 @@ struct ContentView: View {
 
     @Environment(ShopStore.self) private var shop
 
+    /// The Shop tab's stack, so a capture launch can open the catalogue without a tap.
+    @State private var shopPath = NavigationPath()
+
     #if DEBUG
     @State private var isCapturingBag = false
+    @State private var appliedCaptureDepartment = false
     #endif
 
     var body: some View {
         TabView {
             Tab("Shop", systemImage: "square.grid.2x2.fill") {
-                NavigationStack {
+                NavigationStack(path: $shopPath) {
                     HomeFeedView(source: Self.homeContent, client: client)
                         .navigationDestination(for: ShopRoute.self) { route in
                             switch route {
@@ -47,6 +51,7 @@ struct ContentView: View {
             BagView()
         }
         .task { await seedBagForCapture() }
+        .task { await openDepartmentForCapture() }
         #endif
     }
 
@@ -101,6 +106,20 @@ struct ContentView: View {
         isCapturingBag = true
     }
 
+    /// A hook for capturing the catalogue on CI: launched with `-captureDepartment <handle>`, the
+    /// app opens that collection's catalogue. Debug builds only, and with the argument absent
+    /// nothing happens.
+    private func openDepartmentForCapture() async {
+        guard
+            appliedCaptureDepartment == false,
+            let handle = ProcessInfo.processInfo.captureDepartmentHandle
+        else {
+            return
+        }
+        appliedCaptureDepartment = true
+        shopPath.append(ShopRoute.catalogue(handle: handle))
+    }
+
     private var captureProduct: Binding<Product?> {
         let handle = ProcessInfo.processInfo.captureProductHandle
         return Binding(
@@ -117,6 +136,16 @@ struct ContentView: View {
 #if DEBUG
 private extension ProcessInfo {
     /// The handle given as `-captureProduct <handle>` on the command line, if any.
+    var captureDepartmentHandle: String? {
+        guard
+            let index = arguments.firstIndex(of: "-captureDepartment"),
+            arguments.index(after: index) < arguments.endIndex
+        else {
+            return nil
+        }
+        return arguments[arguments.index(after: index)]
+    }
+
     var captureProductHandle: String? {
         guard
             let index = arguments.firstIndex(of: "-captureProduct"),
