@@ -1,8 +1,15 @@
 import SwiftUI
 
-/// Colours used across the app. The accent is the Ackermans red from the store's wordmark.
+/// Colours used across the app.
+///
+/// The accent is the brand green, `#00A655`: the colour of the store's wordmark and of its own
+/// primary buttons. `BrandTokens` is the source of the value, and `docs/BRAND.md` records the URL
+/// it was read from. The red this used to be was the store's sale colour, not its brand.
+///
+/// The per-collection surfaces below are placeholders behind a product tile, chosen so the grid
+/// reads as sections until the storefront's own photography fills it.
 enum AckTheme {
-    static let accent = Color(red: 0.89, green: 0.05, blue: 0.19)
+    static let accent = BrandTokens.ColorRole.accent
 
     /// A soft background for a product placeholder, chosen per collection so the grid reads as sections.
     static func surface(for collection: ProductCollection) -> Color {
