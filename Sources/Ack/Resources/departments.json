@@ -1,0 +1,17 @@
+{
+  "capturedFrom": "https://www.ackermans.co.za/",
+  "capturedAt": "2026-12-11",
+  "source": "The site header's primary menu (ul.m-menu), in the order it renders there.",
+  "departments": [
+    { "name": "Men", "path": "/pages/mens" },
+    { "name": "Women", "path": "/pages/women" },
+    { "name": "Beauty", "path": "/pages/beauty" },
+    { "name": "Baby", "path": "/pages/baby" },
+    { "name": "Kids", "path": "/pages/kids" },
+    { "name": "CUBE", "path": "/pages/teens" },
+    { "name": "School", "path": "/pages/back-to-school" },
+    { "name": "Homeware", "path": "/pages/homeware" },
+    { "name": "Cell & Tech", "path": "/pages/connect" },
+    { "name": "Promotions", "path": "/pages/promotions" }
+  ]
+}
