@@ -9,22 +9,22 @@
       "sourceURL": "https://www.ackermans.co.za/",
       "tiles": [
         {
-          "title": "A-List",
+          "title": "A.list",
           "collectionHandle": "a-list",
           "imageURL": "https://www.ackermans.co.za/cdn/shop/files/Untitled_design_-_2026-12-08T113502.602.png?width=400"
         },
         {
-          "title": "Newborn",
+          "title": "Newborn Baby",
           "collectionHandle": "baby-newborn",
           "imageURL": "https://www.ackermans.co.za/cdn/shop/files/Untitled_design_-_2026-11-26T103317.712.png?width=400"
         },
         {
-          "title": "Younger Boys",
+          "title": "Boys 2–9 Years",
           "collectionHandle": "kids-younger-boys",
           "imageURL": "https://www.ackermans.co.za/cdn/shop/files/Untitled_design_-_2026-11-26T104226.577.png?width=400"
         },
         {
-          "title": "Younger Girls",
+          "title": "Girls 2-9 Years",
           "collectionHandle": "kids-younger-girls",
           "imageURL": "https://www.ackermans.co.za/cdn/shop/files/Untitled_design_-_2026-11-26T103844.383.png?width=400"
         }
