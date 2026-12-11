@@ -122,6 +122,14 @@ jobs:
             echo "No built app was found to launch." >&2
             exit 1
           fi
+          echo "--- store connection diagnostics"
+          ls -l Config/Storefront.local.xcconfig || true
+          xcodebuild -project ack.xcodeproj -scheme Ack -showBuildSettings 2>/dev/null \
+            | grep -E '^ *(SHOPIFY_SHOP_DOMAIN|SHOPIFY_STOREFRONT_TOKEN|INFOPLIST_KEY_Shopify)' \
+            | sed -E 's/(SHOPIFY_STOREFRONT_TOKEN = ).*/\1<set>/' || true
+          /usr/libexec/PlistBuddy -c 'Print :ShopifyShopDomain' "$APP/Info.plist" || echo "ShopifyShopDomain missing"
+          TOKEN_LEN="$(/usr/libexec/PlistBuddy -c 'Print :ShopifyStorefrontToken' "$APP/Info.plist" 2>/dev/null | wc -c | tr -d ' ')"
+          echo "ShopifyStorefrontToken length in Info.plist: ${TOKEN_LEN}"
           xcrun simctl install "$SIM" "$APP"
           xcrun simctl launch "$SIM" com.melusi.ack
           sleep 20
