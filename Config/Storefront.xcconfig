@@ -8,7 +8,9 @@
 // Config/Storefront.local.xcconfig. That file is gitignored (see Config/.gitignore), and CI
 // generates it from the repository secret.
 
-#include? "Storefront.local.xcconfig"
-
 SHOPIFY_SHOP_DOMAIN = ackermans-za.myshopify.com
 SHOPIFY_STOREFRONT_TOKEN =
+
+// The include has to come last: an xcconfig assignment overrides anything set before it, so a
+// local file included above these lines would be overwritten by them.
+#include? "Storefront.local.xcconfig"
