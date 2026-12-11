@@ -1,0 +1,1 @@
+Product page size row for ripped-denim-jeans-light-blue-sku-200964, build 9, head cc296f394eb026c996c9349871f64a8adcc83ca0, workflow run https://github.com/melusi-k/ack/actions/runs/48875249438
