@@ -19,6 +19,13 @@ struct BagView: View {
                                 BagLineRow(line: line)
                             }
                             .onDelete(perform: delete)
+                        } header: {
+                            Text(lineCountLabel)
+                        } footer: {
+                            if let notice = shop.bagNotice {
+                                Text(notice.message)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
                     .safeAreaInset(edge: .bottom) {
@@ -30,6 +37,14 @@ struct BagView: View {
         }
     }
 
+    private var lineCountLabel: String {
+        let lines = shop.bag.count
+        let items = shop.bagCount
+        let lineWord = lines == 1 ? "1 line" : "\(lines) lines"
+        let itemWord = items == 1 ? "1 item" : "\(items) items"
+        return "\(lineWord), \(itemWord)"
+    }
+
     private var checkoutBar: some View {
         VStack(spacing: 10) {
             HStack {
@@ -39,18 +54,31 @@ struct BagView: View {
                 Text(Money.zar(shop.bagTotal))
                     .font(.headline)
             }
-            Button("Checkout") {}
+            if shop.outOfStockLines.isEmpty == false {
+                Text(outOfStockMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            Button(shop.handoff.buttonTitle) {}
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .frame(maxWidth: .infinity)
-                .disabled(true)
-            Text("Checkout is not connected yet. It arrives with the storefront work in PRD-001.")
+                .disabled(shop.canStartCheckout == false)
+                .accessibilityHint(shop.handoff.message)
+            Text(shop.handoff.message)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
         .padding()
         .background(.bar)
+    }
+
+    private var outOfStockMessage: String {
+        let count = shop.outOfStockLines.count
+        let which = count == 1 ? "One line is" : "\(count) lines are"
+        return "\(which) out of stock, so the bag cannot be handed to a checkout until \(count == 1 ? "it is" : "they are") removed."
     }
 
     private func delete(at offsets: IndexSet) {
@@ -68,9 +96,20 @@ private struct BagLineRow: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(line.product.title)
-                Text(line.size)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    Text(line.size)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if line.isOutOfStock {
+                        Text("Out of stock")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(AckTheme.accent)
+                    } else if let limit = line.quantityLimit, limit > 0, limit <= 5 {
+                        Text(limit == 1 ? "1 left" : "\(limit) left")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 Text(Money.zar(line.lineTotal))
                     .font(.subheadline)
             }
@@ -81,11 +120,17 @@ private struct BagLineRow: View {
                     get: { line.quantity },
                     set: { shop.setQuantity($0, for: line.id) }
                 ),
-                in: 0...9
+                in: 0...quantityCeiling
             )
             .labelsHidden()
             .accessibilityLabel("Quantity for \(line.product.title), size \(line.size)")
         }
+    }
+
+    /// The stepper stops at the stock the store reported, or at nine when it reported nothing.
+    private var quantityCeiling: Int {
+        guard let limit = line.quantityLimit else { return 9 }
+        return max(limit, 1)
     }
 }
 
