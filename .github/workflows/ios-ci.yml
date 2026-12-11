@@ -33,6 +33,8 @@ jobs:
     name: build-and-test
     runs-on: macos-latest
     timeout-minutes: 45
+    permissions:
+      contents: write
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -104,6 +106,36 @@ jobs:
           name: ack-test-results
           path: ${{ runner.temp }}/AckTests.xcresult
           if-no-files-found: ignore
+
+      # A picture of the app on whatever store this build was configured with. It runs only on a
+      # manual dispatch, so a commit of its own output can never start another run, and it lands on
+      # the screenshots branch rather than the branch under test.
+      - name: Capture the Shop tab
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          set -euo pipefail
+          SIM="${{ steps.simulator.outputs.id }}"
+          xcrun simctl boot "$SIM" || true
+          xcrun simctl bootstatus "$SIM" -b
+          APP="$(find "$RUNNER_TEMP" "$HOME/Library/Developer/Xcode/DerivedData" -maxdepth 6 -name 'Ack.app' -type d 2>/dev/null | head -1)"
+          if [ -z "$APP" ]; then
+            echo "No built app was found to launch." >&2
+            exit 1
+          fi
+          xcrun simctl install "$SIM" "$APP"
+          xcrun simctl launch "$SIM" com.melusi.ack
+          sleep 20
+          xcrun simctl io "$SIM" screenshot shop.png
+          NAME="shop-build${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"
+          mkdir -p docs/screenshots
+          base64 < shop.png > "docs/screenshots/${NAME}.png.b64"
+          printf '%s\n' "Shop tab, build ${GITHUB_RUN_NUMBER}, head ${GITHUB_SHA}, workflow run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" > "docs/screenshots/${NAME}.txt"
+          git config user.name "ack build agent"
+          git config user.email "ack-build-agent@users.noreply.github.com"
+          git checkout -b screenshots
+          git add docs/screenshots
+          git commit -m "Screenshot: Shop tab, build ${GITHUB_RUN_NUMBER}, ${GITHUB_SHA::7}"
+          git push --force origin HEAD:screenshots
 
   thread-sanitizer:
     name: thread-sanitizer
