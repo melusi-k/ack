@@ -229,6 +229,21 @@ final class ShopStore {
         bagNotice = nil
     }
 
+    #if DEBUG
+    /// A hook for capturing the bag on CI: puts a line in the bag as given, even when the variant
+    /// cannot be bought, so a screenshot can show a dead line. Debug builds only.
+    func seedBagLineForCapture(product: Product, size: String, quantity: Int) {
+        bag.append(
+            BagLine(
+                product: product,
+                size: size,
+                quantity: quantity,
+                stockLimit: product.variants.first { $0.size == size }?.quantityAvailable
+            )
+        )
+    }
+    #endif
+
     /// How many the store said it had of this variant, when it said anything at all.
     private func stockLimit(of product: Product, size: String) -> Int? {
         if let variant = product.variants.first(where: { $0.size == size }) {

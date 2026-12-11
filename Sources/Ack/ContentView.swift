@@ -7,6 +7,10 @@ struct ContentView: View {
 
     @Environment(ShopStore.self) private var shop
 
+    #if DEBUG
+    @State private var isCapturingBag = false
+    #endif
+
     var body: some View {
         TabView {
             Tab("Shop", systemImage: "square.grid.2x2.fill") {
@@ -29,6 +33,10 @@ struct ContentView: View {
                 ProductDetailView(product: product)
             }
         }
+        .fullScreenCover(isPresented: $isCapturingBag) {
+            BagView()
+        }
+        .task { await seedBagForCapture() }
         #endif
     }
 
@@ -46,6 +54,43 @@ struct ContentView: View {
     /// A hook for capturing a screen on CI: launched with `-captureProduct <handle>`, the app opens
     /// that product's page as soon as the catalogue holds it. Debug builds only, and with the
     /// argument absent nothing changes.
+    /// A hook for capturing the bag on CI: launched with `-captureBag`, the app fills the bag with
+    /// one line capped by the stock the store reports and one line whose size has sold out, then
+    /// opens the bag. Debug builds only, and with the argument absent nothing happens.
+    private func seedBagForCapture() async {
+        guard ProcessInfo.processInfo.arguments.contains("-captureBag") else { return }
+
+        var attempts = 0
+        while shop.products.isEmpty && attempts < 20 {
+            try? await Task.sleep(for: .seconds(1))
+            attempts += 1
+        }
+
+        if
+            let capped = shop.products.first(where: { product in
+                product.variants.contains { variant in
+                    guard let count = variant.quantityAvailable else { return false }
+                    return count > 0 && count <= 3
+                }
+            }),
+            let size = capped.variants.first(where: { variant in
+                guard let count = variant.quantityAvailable else { return false }
+                return count > 0 && count <= 3
+            })?.size
+        {
+            for _ in 0..<5 { shop.add(capped, size: size) }
+        }
+
+        if
+            let soldOut = shop.products.first(where: { $0.sizes.isEmpty == false && $0.availableSizes.count < $0.sizes.count }),
+            let size = soldOut.sizes.first(where: { soldOut.availableSizes.contains($0) == false })
+        {
+            shop.seedBagLineForCapture(product: soldOut, size: size, quantity: 1)
+        }
+
+        isCapturingBag = true
+    }
+
     private var captureProduct: Binding<Product?> {
         let handle = ProcessInfo.processInfo.captureProductHandle
         return Binding(
