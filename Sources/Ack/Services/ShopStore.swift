@@ -10,6 +10,9 @@ final class ShopStore {
         case idle
         case loading
         case loaded
+        /// The store has no such collection in the channel this app reads. Distinct from a
+        /// collection that exists and holds nothing, which is `.loaded` with an empty grid.
+        case collectionUnavailable
         case failed(String)
     }
 
@@ -24,6 +27,9 @@ final class ShopStore {
     let isSampleCatalogue: Bool
 
     var searchText: String = ""
+    /// The department the shopper is in, from the site's own nav. Nil is the whole shop.
+    private(set) var selectedDepartment: ShopDepartment?
+    /// The subcategory inside the selected department, by store handle. Nil is the whole department.
     private(set) var selectedCollectionHandle: String?
 
     private let client: StorefrontClient?
@@ -41,6 +47,13 @@ final class ShopStore {
         self.isSampleCatalogue = isSampleCatalogue
     }
 
+    /// What the catalogue screen calls itself: the department when one is open, the shop otherwise.
+    var screenTitle: String { selectedDepartment?.title ?? "Ackermans" }
+
+    /// The collection the grid is asking the store for: the subcategory when one is chosen, otherwise
+    /// the department, otherwise the whole shop.
+    private var queryHandle: String? { selectedCollectionHandle ?? selectedDepartment?.handle }
+
     /// The selected department, for code that thinks in the collections the app models.
     var selectedCollection: ProductCollection? {
         get { selectedCollectionHandle.flatMap(ProductCollection.init(rawValue:)) }
@@ -51,8 +64,9 @@ final class ShopStore {
     var visibleProducts: [Product] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         return products.filter { product in
-            let matchesCollection = selectedCollectionHandle == nil
-                || product.collection.rawValue == selectedCollectionHandle
+            let matchesCollection = selectedCollectionHandle.map { handle in
+                product.collectionHandles.contains(handle)
+            } ?? true
             let matchesQuery = query.isEmpty || product.title.localizedCaseInsensitiveContains(query)
             return matchesCollection && matchesQuery
         }
@@ -71,18 +85,16 @@ final class ShopStore {
 
         catalogueState = .loading
         do {
-            let loadedCollections = try await client.collections(first: 20)
-            if loadedCollections.isEmpty == false {
-                collections = loadedCollections
-            }
+            // The pill row comes from the site's own nav (ShopNavigation), so the app no longer asks
+            // the store for a collection list it would only throw away.
             let page = try await client.products(
-                inCollection: selectedCollectionHandle,
+                inCollection: queryHandle,
                 first: Self.pageSize,
                 after: nil
             )
             products = page.products
             nextCursor = page.hasNextPage ? page.endCursor : nil
-            catalogueState = .loaded
+            catalogueState = page.collectionMissing ? .collectionUnavailable : .loaded
         } catch {
             nextCursor = nil
             catalogueState = .failed(Self.message(for: error))
@@ -93,7 +105,7 @@ final class ShopStore {
         guard let client, let cursor = nextCursor else { return }
         do {
             let page = try await client.products(
-                inCollection: selectedCollectionHandle,
+                inCollection: queryHandle,
                 first: Self.pageSize,
                 after: cursor
             )
@@ -103,6 +115,15 @@ final class ShopStore {
             nextCursor = nil
             catalogueState = .failed(Self.message(for: error))
         }
+    }
+
+    /// Opens a department from the pill row. Any subcategory filter belongs to the department it was
+    /// chosen in, so it is cleared rather than carried across.
+    func selectDepartment(_ department: ShopDepartment?) async {
+        guard department?.handle != selectedDepartment?.handle else { return }
+        selectedDepartment = department
+        selectedCollectionHandle = nil
+        await loadCatalogue()
     }
 
     func selectCollection(_ handle: String?) async {

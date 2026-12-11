@@ -22,7 +22,7 @@ struct HomeFeedView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HomeHeaderView(departments: Self.departments)
+            HomeHeaderView()
             content
         }
         .task { await load() }
@@ -61,10 +61,6 @@ struct HomeFeedView: View {
         }
     }
 
-    /// The site's department menu, read once. A missing capture leaves the header with the
-    /// wordmark and the controls only, which is better than an empty bar.
-    private static let departments: [Department] = (try? DepartmentDirectory.bundled()) ?? []
-
     @ViewBuilder
     private func blockView(_ block: HomeBlock) -> some View {
         switch block.kind {
@@ -100,10 +96,19 @@ private struct HomeHeroBlock: View {
                 .clipShape(RoundedRectangle(cornerRadius: BrandTokens.Radius.large))
                 .accessibilityLabel(block.heading)
             if let link = block.linkURL {
-                Link(destination: link) {
-                    Text("Shop now")
-                        .font(BrandTokens.Typography.label)
-                        .foregroundStyle(BrandTokens.ColorRole.accent)
+                if let route = ShopRoute.route(for: link) {
+                    NavigationLink(value: route) {
+                        Text("Shop now")
+                            .font(BrandTokens.Typography.label)
+                            .foregroundStyle(BrandTokens.ColorRole.accent)
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Link(destination: link) {
+                        Text("Shop now")
+                            .font(BrandTokens.Typography.label)
+                            .foregroundStyle(BrandTokens.ColorRole.accent)
+                    }
                 }
             }
         }
@@ -125,10 +130,19 @@ private struct HomePromoBlock: View {
                 .font(BrandTokens.Typography.title)
                 .foregroundStyle(BrandTokens.ColorRole.textPrimary)
             if let link = block.linkURL {
-                Link(destination: link) {
-                    Text("Shop the edit")
-                        .font(BrandTokens.Typography.label)
-                        .foregroundStyle(BrandTokens.ColorRole.accent)
+                if let route = ShopRoute.route(for: link) {
+                    NavigationLink(value: route) {
+                        Text("Shop the edit")
+                            .font(BrandTokens.Typography.label)
+                            .foregroundStyle(BrandTokens.ColorRole.accent)
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Link(destination: link) {
+                        Text("Shop the edit")
+                            .font(BrandTokens.Typography.label)
+                            .foregroundStyle(BrandTokens.ColorRole.accent)
+                    }
                 }
             }
         }
@@ -164,7 +178,10 @@ private struct HomeCarouselBlock: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 12) {
                         ForEach(products) { product in
-                            HomeProductTile(product: product)
+                            NavigationLink(value: ShopRoute.product(product)) {
+                                HomeProductTile(product: product)
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
                     .padding(.horizontal)
@@ -223,18 +240,21 @@ private struct HomeCategoryStrip: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
                     ForEach(block.tiles) { tile in
-                        VStack(spacing: 8) {
-                            RemoteImage(url: tile.imageURL)
-                                .frame(width: 96, height: 120)
-                                .clipShape(RoundedRectangle(cornerRadius: BrandTokens.Radius.medium))
-                                .accessibilityHidden(true)
-                            Text(tile.title)
-                                .font(BrandTokens.Typography.caption.weight(.medium))
-                                .foregroundStyle(BrandTokens.ColorRole.textPrimary)
-                                .multilineTextAlignment(.center)
+                        NavigationLink(value: ShopRoute.catalogue(handle: tile.collectionHandle)) {
+                            VStack(spacing: 8) {
+                                RemoteImage(url: tile.imageURL)
+                                    .frame(width: 96, height: 120)
+                                    .clipShape(RoundedRectangle(cornerRadius: BrandTokens.Radius.medium))
+                                    .accessibilityHidden(true)
+                                Text(tile.title)
+                                    .font(BrandTokens.Typography.caption.weight(.medium))
+                                    .foregroundStyle(BrandTokens.ColorRole.textPrimary)
+                                    .multilineTextAlignment(.center)
+                            }
+                            .frame(width: 96)
+                            .accessibilityElement(children: .combine)
                         }
-                        .frame(width: 96)
-                        .accessibilityElement(children: .combine)
+                        .buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal)
