@@ -65,7 +65,7 @@ struct ShopifyStorefrontClient: StorefrontClient {
     }
 
     func products(inCollection handle: String?, first: Int, after: String?) async throws -> ProductPage {
-        let collection = handle.map { ProductCollection(rawValue: $0) ?? .other } ?? .other
+        let collection = handle.map { ProductCollection(storefrontHandle: $0) } ?? .other
         let data: Data
         if let handle {
             data = try await send(
