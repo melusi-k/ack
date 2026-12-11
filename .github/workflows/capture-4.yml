@@ -1,5 +1,8 @@
 name: Capture bag
 
+# Re-run note: a push made by another workflow does not trigger this one, so a fresh capture is
+# started by editing this file.
+
 # A screenshot of the product page on whatever store this build is configured with, written to the
 # shots-4 branch so the branch under test is not touched. Manual dispatch only, so the commit it
 # makes can never start another run.
