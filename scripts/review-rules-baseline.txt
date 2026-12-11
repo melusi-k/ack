@@ -1,0 +1,6 @@
+# Rule name and the number of existing hits allowed. Fix the code rather than raising a number.
+deprecated-navigation-view 0
+deprecated-foreground-color 0
+deprecated-corner-radius 0
+negated-expectation 0
+wall-clock-test-wait 0

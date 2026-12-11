@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Source for the ack app icon: an Ackermans-red field with a white shopping bag.
+       scripts/generate-app-icon.sh renders this to the 1024x1024 PNG the asset catalogue uses. -->
+  <rect width="1024" height="1024" fill="#E30D31"/>
+  <path d="M400 400v-56a112 112 0 0 1 224 0v56" fill="none" stroke="#FFFFFF" stroke-width="56" stroke-linecap="round"/>
+  <rect x="288" y="392" width="448" height="512" rx="72" fill="#FFFFFF"/>
+</svg>

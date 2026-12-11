@@ -1,0 +1,75 @@
+name: ack
+
+options:
+  bundleIdPrefix: com.melusi.ack
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    GENERATE_INFOPLIST_FILE: YES
+    SWIFT_STRICT_CONCURRENCY: complete
+    CODE_SIGNING_ALLOWED: NO
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  Ack:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources/Ack
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.melusi.ack
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_CFBundleDisplayName: ack
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone:
+          - UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+
+  AckTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/AckTests
+    dependencies:
+      - target: Ack
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.melusi.ack.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+  AckUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: Tests/AckUITests
+    dependencies:
+      - target: Ack
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.melusi.ack.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Ack
+
+schemes:
+  Ack:
+    build:
+      targets:
+        Ack: all
+    test:
+      targets:
+        - AckTests
+        - AckUITests
