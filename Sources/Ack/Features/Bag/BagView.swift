@@ -6,11 +6,16 @@ struct BagView: View {
 
     @State private var isPresentingCheckout = false
     @State private var checkoutFailure: String?
+    /// Set once the store's checkout reports completion, and only when the bag clear actually
+    /// happened, so a repeated completion cannot show the confirmation twice.
+    @State private var didCompleteCheckout = false
 
     var body: some View {
         NavigationStack {
             Group {
-                if shop.isBagEmpty {
+                if didCompleteCheckout {
+                    confirmation
+                } else if shop.isBagEmpty {
                     ContentUnavailableView(
                         "Your bag is empty",
                         systemImage: "bag",
@@ -72,9 +77,11 @@ struct BagView: View {
             ShopifyCheckout(checkout: url)
                 .title("Checkout")
                 .onComplete { _ in
-                    // Completion can arrive more than once for one checkout, so clearing the bag
-                    // is idempotent on the handoff's own URL.
-                    shop.completeCheckout(id: url.absoluteString)
+                    // Completion can arrive more than once for one checkout, so both the bag clear
+                    // and the confirmation are keyed on the same id and happen at most once.
+                    if shop.completeCheckout(id: url.absoluteString) {
+                        didCompleteCheckout = true
+                    }
                 }
                 .onDismiss {
                     isPresentingCheckout = false
@@ -97,6 +104,18 @@ struct BagView: View {
         return text.isEmpty
             ? "The store's checkout stopped before it opened."
             : "The store's checkout stopped before it opened: \(text)"
+    }
+
+    /// The acknowledgement after the store's checkout completes. The app never sees an order
+    /// number, so this says what actually happened and points at the store's receipt.
+    private var confirmation: some View {
+        ContentUnavailableView {
+            Label("Checkout complete", systemImage: "checkmark.circle.fill")
+        } description: {
+            Text("Ackermans has your order. Your receipt will arrive by email from the store.")
+        } actions: {
+            Button("Continue shopping") { didCompleteCheckout = false }
+        }
     }
 
     private var lineCountLabel: String {
