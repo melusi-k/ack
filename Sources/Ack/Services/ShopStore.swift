@@ -154,6 +154,27 @@ final class ShopStore {
 
     // MARK: - Bag
 
+    /// What the bag last had to say about a quantity it would not take.
+    enum BagNotice: Equatable {
+        case quantityCapped(title: String, size: String, limit: Int)
+
+        var message: String {
+            switch self {
+            case let .quantityCapped(title, size, limit):
+                if limit <= 0 {
+                    return "\(title), size \(size), is out of stock and was not added."
+                }
+                let left = limit == 1 ? "1 left" : "\(limit) left"
+                return "Only \(left) of \(title), size \(size). The bag holds \(limit)."
+            }
+        }
+    }
+
+    /// The boundary where a payment path would begin. Nothing here crosses it.
+    let handoff = CheckoutHandoff()
+
+    private(set) var bagNotice: BagNotice?
+
     var bagCount: Int {
         bag.reduce(0) { $0 + $1.quantity }
     }
@@ -164,15 +185,38 @@ final class ShopStore {
 
     var isBagEmpty: Bool { bag.isEmpty }
 
+    /// Lines whose variant cannot be bought any more.
+    var outOfStockLines: [BagLine] { bag.filter(\.isOutOfStock) }
+
+    /// A handoff needs something in the bag, no dead lines, and a connected handoff - which this
+    /// build does not have, so this stays false for the right reason.
+    var canStartCheckout: Bool {
+        isBagEmpty == false && outOfStockLines.isEmpty && handoff.isConnected
+    }
+
     func replaceCatalogue(_ products: [Product]) {
         self.products = products
     }
 
     func add(_ product: Product, size: String) {
+        let limit = stockLimit(of: product, size: size)
         if let index = bag.firstIndex(where: { $0.product.id == product.id && $0.size == size }) {
-            bag[index].quantity += 1
+            let next = bag[index].quantity + 1
+            if let limit, next > limit {
+                bag[index].stockLimit = limit
+                bagNotice = .quantityCapped(title: product.title, size: size, limit: limit)
+                return
+            }
+            bag[index].quantity = next
+            if let limit { bag[index].stockLimit = limit }
+            bagNotice = nil
         } else {
-            bag.append(BagLine(product: product, size: size, quantity: 1))
+            if let limit, limit <= 0 {
+                bagNotice = .quantityCapped(title: product.title, size: size, limit: 0)
+                return
+            }
+            bag.append(BagLine(product: product, size: size, quantity: 1, stockLimit: limit))
+            bagNotice = nil
         }
     }
 
@@ -180,16 +224,55 @@ final class ShopStore {
         guard let index = bag.firstIndex(where: { $0.id == lineID }) else { return }
         if quantity <= 0 {
             bag.remove(at: index)
-        } else {
-            bag[index].quantity = quantity
+            bagNotice = nil
+            return
         }
+        let line = bag[index]
+        if let limit = line.quantityLimit, quantity > limit {
+            bag[index].quantity = limit
+            bagNotice = .quantityCapped(title: line.product.title, size: line.size, limit: limit)
+            return
+        }
+        bag[index].quantity = quantity
+        bagNotice = nil
     }
 
     func remove(lineIDs: Set<BagLine.ID>) {
         bag.removeAll { lineIDs.contains($0.id) }
+        bagNotice = nil
     }
 
     func quantity(of product: Product, size: String) -> Int {
         bag.first { $0.product.id == product.id && $0.size == size }?.quantity ?? 0
+    }
+
+    func clearBagNotice() {
+        bagNotice = nil
+    }
+
+    #if DEBUG
+    /// A hook for capturing the bag on CI: puts a line in the bag as given, even when the variant
+    /// cannot be bought, so a screenshot can show a dead line. Debug builds only.
+    func seedBagLineForCapture(product: Product, size: String, quantity: Int) {
+        bag.append(
+            BagLine(
+                product: product,
+                size: size,
+                quantity: quantity,
+                stockLimit: product.variants.first { $0.size == size }?.quantityAvailable
+            )
+        )
+    }
+    #endif
+
+    /// How many the store said it had of this variant, when it said anything at all.
+    private func stockLimit(of product: Product, size: String) -> Int? {
+        if let variant = product.variants.first(where: { $0.size == size }) {
+            return variant.quantityAvailable
+        }
+        if size == "One size", product.variants.count == 1 {
+            return product.variants[0].quantityAvailable
+        }
+        return nil
     }
 }

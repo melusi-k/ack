@@ -5,8 +5,30 @@ struct BagLine: Identifiable, Hashable, Sendable {
     let product: Product
     let size: String
     var quantity: Int
+    /// How many the store said it had of this exact variant when the line was added, when it said.
+    /// Nil means the store reported no count, and the line is not capped on a guess.
+    var stockLimit: Int?
+
+    init(product: Product, size: String, quantity: Int, stockLimit: Int? = nil) {
+        self.product = product
+        self.size = size
+        self.quantity = quantity
+        self.stockLimit = stockLimit
+    }
 
     var id: String { "\(product.id)#\(size)" }
 
     var lineTotal: Decimal { product.price * Decimal(quantity) }
+
+    /// The most this line may hold, when the store gave a count.
+    var quantityLimit: Int? { stockLimit.map { max($0, 0) } }
+
+    /// True when this exact variant cannot be bought any more: the size is gone from what the store
+    /// can fulfil, or a product without sizes has no stock at all.
+    var isOutOfStock: Bool {
+        if product.requiresSize {
+            return product.availableSizes.contains(size) == false
+        }
+        return product.hasStock == false
+    }
 }
