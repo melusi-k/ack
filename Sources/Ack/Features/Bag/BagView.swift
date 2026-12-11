@@ -101,9 +101,11 @@ private struct BagLineRow: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     if line.isOutOfStock {
-                        Text("Out of stock")
+                        // Words rather than colour: the brand accent is green, which would read as
+                        // good news on a line that cannot be bought.
+                        Label("Out of stock", systemImage: "exclamationmark.circle.fill")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(AckTheme.accent)
+                            .foregroundStyle(.secondary)
                     } else if let limit = line.quantityLimit, limit > 0, limit <= 5 {
                         Text(limit == 1 ? "1 left" : "\(limit) left")
                             .font(.caption)
