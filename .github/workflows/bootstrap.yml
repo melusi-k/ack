@@ -1,0 +1,67 @@
+name: Bootstrap
+
+# One-off bootstrap. It unpacks the uploaded payload, commits the app, the CI lanes and the
+# docs to main, deletes itself and the payload, then starts the first CI runs.
+# This file is removed by its own commit.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  bootstrap:
+    name: bootstrap
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Unpack the payload
+        run: |
+          set -euo pipefail
+          PAYLOAD="$(ls *bootstrap-payload.tar.gz | head -1)"
+          echo "Unpacking $PAYLOAD"
+          tar -xzf "$PAYLOAD" -C .
+          rm -f "$PAYLOAD"
+          rm -f .github/workflows/bootstrap.yml
+          ls -la
+
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git update-index --chmod=+x scripts/generate-app-icon.sh scripts/check-review-rules.sh
+          git commit -m "Bootstrap the ack iOS app: SwiftUI shell, Swift Testing, CI lanes and docs"
+          git push origin HEAD:main
+
+      - name: Start the first CI runs on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          for workflow in ios-ci.yml compile-check.yml; do
+            dispatched=0
+            for attempt in $(seq 1 12); do
+              if gh workflow run "$workflow" --ref main; then
+                echo "Dispatched $workflow"
+                dispatched=1
+                break
+              fi
+              echo "Waiting for $workflow to register..."
+              sleep 5
+            done
+            if [ "$dispatched" -ne 1 ]; then
+              echo "::error::Could not dispatch $workflow"
+              exit 1
+            fi
+          done
