@@ -31,7 +31,7 @@ jobs:
           echo "Applying $PAYLOAD"
           base64 -d "$PAYLOAD" > /tmp/payload.tgz
           tar -xzf /tmp/payload.tgz -C .
-          rm -f "$PAYLOAD"
+          rm -f *payload*.b64
           for junk in *test_nonewline*.swift; do
             if [ -e "$junk" ]; then rm -f "$junk"; fi
           done
