@@ -58,4 +58,3 @@ struct FixtureStorefrontClient: StorefrontClient {
         return ProductPage(products: slice, hasNextPage: hasNextPage, endCursor: hasNextPage ? String(next) : nil)
     }
 }
-

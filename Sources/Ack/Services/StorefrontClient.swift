@@ -219,4 +219,3 @@ private struct CollectionSearchVariables: Encodable {
     let sortKey: String?
     let reverse: Bool
 }
-

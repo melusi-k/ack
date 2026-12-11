@@ -292,4 +292,3 @@ final class ShopStore {
         bag.first { $0.product.id == product.id && $0.size == size }?.quantity ?? 0
     }
 }
-

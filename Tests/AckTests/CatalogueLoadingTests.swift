@@ -83,4 +83,3 @@ struct CatalogueLoadingTests {
         #expect(store.products.count == Product.fixtureCatalogue.count)
     }
 }
-

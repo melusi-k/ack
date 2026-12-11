@@ -100,4 +100,3 @@ real shop, and these are the gaps to check the moment the token exists:
 - **Descriptions and copy.** Fixture copy is written by the app, not the store.
 - **Checkout.** Nothing here reads or creates a checkout, so the store's checkout configuration,
   the currency it would charge in, and the handoff URL are all still unverified.
-
