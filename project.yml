@@ -28,22 +28,30 @@ targets:
       # XcodeGen keys configFiles by build configuration, not by target.
       Debug: Config/Storefront.xcconfig
       Release: Config/Storefront.xcconfig
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.melusi.ack
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        INFOPLIST_KEY_CFBundleDisplayName: ack
-        INFOPLIST_KEY_ShopifyShopDomain: "$(SHOPIFY_SHOP_DOMAIN)"
-        INFOPLIST_KEY_ShopifyStorefrontToken: "$(SHOPIFY_STOREFRONT_TOKEN)"
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
-        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone:
+    # The generated Info.plist carries the two store keys. INFOPLIST_KEY_ build settings are not
+    # copied into a generated plist for keys Xcode does not already know, which is why the store
+    # settings are declared here and substituted from the xcconfig at build time.
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: ack
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad:
+        UISupportedInterfaceOrientations~ipad:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+        ShopifyShopDomain: $(SHOPIFY_SHOP_DOMAIN)
+        ShopifyStorefrontToken: $(SHOPIFY_STOREFRONT_TOKEN)
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.melusi.ack
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
 
   AckTests:
     type: bundle.unit-test
