@@ -1,25 +1,36 @@
 import SwiftUI
 
 struct ShopView: View {
+    /// The department this screen was opened on, if it was opened from a department. Nil shows the
+    /// whole shop.
+    let initialDepartmentHandle: String?
+
     @Environment(ShopStore.self) private var shop
+    @State private var openedInitialDepartment = false
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 16)]
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    collectionChips
-                    catalogueContent
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                departmentRow
+                if let department = shop.selectedDepartment {
+                    subcategoryRow(for: department)
                 }
-                .padding(.vertical, 8)
+                catalogueContent
             }
-            .navigationTitle("Ackermans")
-            .navigationDestination(for: Product.self) { product in
-                ProductDetailView(product: product)
-            }
-            .refreshable { await shop.loadCatalogue() }
+            .padding(.vertical, 8)
         }
+        .navigationTitle(shop.screenTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            guard openedInitialDepartment == false else { return }
+            openedInitialDepartment = true
+            guard let handle = initialDepartmentHandle,
+                  let department = ShopNavigation.department(for: handle) else { return }
+            await shop.selectDepartment(department)
+        }
+        .refreshable { await shop.loadCatalogue() }
     }
 
     @ViewBuilder
@@ -60,7 +71,7 @@ struct ShopView: View {
 
             LazyVGrid(columns: columns, spacing: 20) {
                 ForEach(shop.visibleProducts) { product in
-                    NavigationLink(value: product) {
+                    NavigationLink(value: ShopRoute.product(product)) {
                         ProductCard(product: product)
                     }
                     .buttonStyle(.plain)
@@ -93,25 +104,94 @@ struct ShopView: View {
         .padding(.top, 48)
     }
 
-    private var collectionChips: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                chip(title: "All", isSelected: shop.selectedCollectionHandle == nil) {
-                    Task { await shop.selectCollection(nil) }
-                }
-                ForEach(shop.collections) { collection in
-                    chip(
-                        title: collection.title,
-                        isSelected: shop.selectedCollectionHandle == collection.handle
-                    ) {
-                        Task { await shop.selectCollection(collection.handle) }
+    /// The departments, in the site's own order, from the site's own nav. This row is always on
+    /// screen so switching department is one tap from anywhere in the shop.
+    private var departmentRow: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    chip(title: "All", isSelected: shop.selectedDepartment == nil) {
+                        Task { await shop.selectDepartment(nil) }
+                    }
+                    .id(Self.allPillID)
+
+                    ForEach(ShopNavigation.departments) { department in
+                        chip(
+                            title: department.title,
+                            isSelected: shop.selectedDepartment?.handle == department.handle
+                        ) {
+                            Task { await shop.selectDepartment(department) }
+                        }
+                        .id(department.handle)
                     }
                 }
+                .padding(.horizontal)
             }
-            .padding(.horizontal)
+            .scrollIndicators(.hidden)
+            .overlay(alignment: .trailing) { edgeFade }
+            .onChange(of: shop.selectedDepartment?.handle) { _, handle in
+                guard let handle else {
+                    withAnimation { proxy.scrollTo(Self.allPillID, anchor: .leading) }
+                    return
+                }
+                withAnimation { proxy.scrollTo(handle, anchor: .center) }
+            }
         }
-        .scrollIndicators(.hidden)
     }
+
+    /// The selected department's subcategories, in the site's order, from their real handles. Only on
+    /// screen while a department is open, indented and a size smaller so it reads as belonging to the
+    /// row above it.
+    private func subcategoryRow(for department: ShopDepartment) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: 6) {
+                    smallChip(
+                        title: "All \(department.title)",
+                        isSelected: shop.selectedCollectionHandle == nil
+                    ) {
+                        Task { await shop.selectCollection(nil) }
+                    }
+                    .id(Self.allSubcategoryPillID)
+
+                    ForEach(department.subcategories) { subcategory in
+                        smallChip(
+                            title: subcategory.title,
+                            isSelected: shop.selectedCollectionHandle == subcategory.handle
+                        ) {
+                            Task { await shop.selectCollection(subcategory.handle) }
+                        }
+                        .id(subcategory.handle)
+                    }
+                }
+                .padding(.horizontal)
+            }
+            .scrollIndicators(.hidden)
+            .overlay(alignment: .trailing) { edgeFade }
+            .padding(.leading, 8)
+            .onChange(of: shop.selectedCollectionHandle) { _, handle in
+                guard let handle else {
+                    withAnimation { proxy.scrollTo(Self.allSubcategoryPillID, anchor: .leading) }
+                    return
+                }
+                withAnimation { proxy.scrollTo(handle, anchor: .center) }
+            }
+        }
+    }
+
+    /// A row that scrolls past the right edge should look like it continues.
+    private var edgeFade: some View {
+        LinearGradient(
+            colors: [Color(uiColor: .systemBackground).opacity(0), Color(uiColor: .systemBackground)],
+            startPoint: .leading,
+            endPoint: .trailing
+        )
+        .frame(width: 24)
+        .allowsHitTesting(false)
+    }
+
+    private static let allPillID = "shop-pill-all"
+    private static let allSubcategoryPillID = "shop-pill-all-subcategory"
 
     private func chip(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -119,6 +199,19 @@ struct ShopView: View {
                 .font(.subheadline.weight(.medium))
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
+                .background(isSelected ? AckTheme.accent : Color(uiColor: .secondarySystemBackground), in: Capsule())
+                .foregroundStyle(isSelected ? Color.white : Color.primary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func smallChip(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.footnote.weight(.medium))
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
                 .background(isSelected ? AckTheme.accent : Color(uiColor: .secondarySystemBackground), in: Capsule())
                 .foregroundStyle(isSelected ? Color.white : Color.primary)
         }
@@ -170,6 +263,8 @@ struct ProductCard: View {
 }
 
 #Preview {
-    ShopView()
-        .environment(ShopStore(client: FixtureStorefrontClient(), isSampleCatalogue: true))
+    NavigationStack {
+        ShopView(initialDepartmentHandle: nil)
+            .environment(ShopStore(client: FixtureStorefrontClient(), isSampleCatalogue: true))
+    }
 }

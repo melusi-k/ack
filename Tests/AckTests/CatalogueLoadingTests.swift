@@ -131,4 +131,86 @@ struct CatalogueLoadingTests {
         #expect(store.catalogueState == .collectionUnavailable)
         #expect(store.products.isEmpty)
     }
+
+    // MARK: - The pill row from the site's nav
+
+    @Test func theNavMappingKeepsTheSitesOrderAndDropsWhatHasNoHandle() throws {
+        #expect(ShopNavigation.departments.map(\.title) == [
+            "Men", "Women", "Beauty", "Baby", "Kids", "CUBE", "School", "Homeware", "Cell & Tech"
+        ])
+
+        let handles = ShopNavigation.departments.map(\.handle)
+        #expect(Set(handles).count == handles.count)
+        #expect(ShopNavigation.departments.allSatisfy { $0.subcategories.isEmpty == false })
+
+        // Promotions has no products, so it is not a department pill.
+        #expect(ShopNavigation.department(for: "promotions") == nil)
+
+        // These two nav links are pages, not collections, so they have no handle and are not listed.
+        let homeware = try #require(ShopNavigation.department(for: "homeware"))
+        #expect(homeware.subcategories.contains { $0.title == "Sale" } == false)
+
+        let cellAndTech = try #require(ShopNavigation.department(for: "connect"))
+        #expect(cellAndTech.subcategories.contains { $0.title == "Gaming and Media" } == false)
+
+        let subcategoryHandles = ShopNavigation.departments.flatMap { $0.subcategories.map(\.handle) }
+        #expect(subcategoryHandles.allSatisfy { $0.isEmpty == false })
+    }
+
+    @Test func openingADepartmentNamesTheScreenAndLoadsItsProducts() async throws {
+        let jelly = Product(
+            id: "gid://shopify/Product/9",
+            handle: "baby-jelly-500ml",
+            title: "Baby Jelly 500ml",
+            collection: .other,
+            collectionHandles: ["beauty"],
+            price: 74.95
+        )
+        let store = ShopStore(client: FixtureStorefrontClient(catalogue: [jelly]))
+        await store.loadCatalogue()
+        #expect(store.screenTitle == "Ackermans")
+
+        let beauty = try #require(ShopNavigation.department(for: "beauty"))
+        await store.selectDepartment(beauty)
+
+        #expect(store.screenTitle == "Beauty")
+        #expect(store.selectedDepartment?.handle == "beauty")
+        #expect(store.products.count == 1)
+        #expect(store.visibleProducts.count == 1)
+    }
+
+    @Test func choosingASubcategoryNarrowsTheDepartment() async {
+        let lipstick = Product(
+            id: "p1", handle: "lipstick", title: "Lipstick", collection: .other,
+            collectionHandles: ["beauty", "beauty-makeup"], price: 49.95
+        )
+        let soap = Product(
+            id: "p2", handle: "soap", title: "Soap", collection: .other,
+            collectionHandles: ["beauty"], price: 19.95
+        )
+        let store = ShopStore(client: FixtureStorefrontClient(catalogue: [lipstick, soap]))
+
+        await store.selectDepartment(ShopNavigation.department(for: "beauty"))
+        #expect(store.visibleProducts.count == 2)
+
+        await store.selectCollection("beauty-makeup")
+
+        #expect(store.visibleProducts.map(\.handle) == ["lipstick"])
+        #expect(store.screenTitle == "Beauty")
+    }
+
+    @Test func switchingDepartmentClearsTheSubcategoryFilter() async {
+        let soap = Product(
+            id: "p2", handle: "soap", title: "Soap", collection: .other,
+            collectionHandles: ["beauty", "beauty-makeup"], price: 19.95
+        )
+        let store = ShopStore(client: FixtureStorefrontClient(catalogue: [soap]))
+
+        await store.selectDepartment(ShopNavigation.department(for: "beauty"))
+        await store.selectCollection("beauty-makeup")
+        await store.selectDepartment(ShopNavigation.department(for: "women"))
+
+        #expect(store.selectedCollectionHandle == nil)
+        #expect(store.screenTitle == "Women")
+    }
 }
