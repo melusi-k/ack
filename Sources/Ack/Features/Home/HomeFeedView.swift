@@ -21,6 +21,16 @@ struct HomeFeedView: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            HomeHeaderView(departments: Self.departments)
+            content
+        }
+        .task { await load() }
+        .refreshable { await load() }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         Group {
             switch phase {
             case .loading:
@@ -49,9 +59,11 @@ struct HomeFeedView: View {
                 .background(BrandTokens.ColorRole.surface)
             }
         }
-        .task { await load() }
-        .refreshable { await load() }
     }
+
+    /// The site's department menu, read once. A missing capture leaves the header with the
+    /// wordmark and the controls only, which is better than an empty bar.
+    private static let departments: [Department] = (try? DepartmentDirectory.bundled()) ?? []
 
     @ViewBuilder
     private func blockView(_ block: HomeBlock) -> some View {
