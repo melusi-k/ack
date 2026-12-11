@@ -4,7 +4,9 @@ name: materialize
 # tarball in the same commit. It exists because a file uploaded through the web interface gains a
 # blank line at the end, which `git diff --check` in review-rules reports as a new blank line at EOF.
 on:
-  workflow_dispatch:
+  push:
+    paths:
+      - '**/*payload*.b64'
 
 permissions:
   contents: read
