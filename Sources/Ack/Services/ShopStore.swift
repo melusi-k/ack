@@ -10,6 +10,9 @@ final class ShopStore {
         case idle
         case loading
         case loaded
+        /// The store has no such collection in the channel this app reads. Distinct from a
+        /// collection that exists and holds nothing, which is `.loaded` with an empty grid.
+        case collectionUnavailable
         case failed(String)
     }
 
@@ -51,8 +54,9 @@ final class ShopStore {
     var visibleProducts: [Product] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         return products.filter { product in
-            let matchesCollection = selectedCollectionHandle == nil
-                || product.collection.rawValue == selectedCollectionHandle
+            let matchesCollection = selectedCollectionHandle.map { handle in
+                product.collectionHandles.contains(handle)
+            } ?? true
             let matchesQuery = query.isEmpty || product.title.localizedCaseInsensitiveContains(query)
             return matchesCollection && matchesQuery
         }
@@ -82,7 +86,7 @@ final class ShopStore {
             )
             products = page.products
             nextCursor = page.hasNextPage ? page.endCursor : nil
-            catalogueState = .loaded
+            catalogueState = page.collectionMissing ? .collectionUnavailable : .loaded
         } catch {
             nextCursor = nil
             catalogueState = .failed(Self.message(for: error))

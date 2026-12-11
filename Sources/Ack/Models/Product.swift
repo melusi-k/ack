@@ -1,6 +1,7 @@
 import Foundation
 
-/// The storefront collections the app browses. The raw value is the Shopify collection handle.
+/// The department a product is themed as. It is not the product's identity in the store: identity is
+/// the store's own collection handles, carried on `Product.collectionHandles`.
 ///
 /// `.other` is where a product lands when the store files it under a collection this app does not
 /// model yet. It keeps the product visible and themed neutrally instead of guessing a department.
@@ -49,6 +50,9 @@ struct Product: Identifiable, Hashable, Sendable, Codable {
     let handle: String
     let title: String
     let collection: ProductCollection
+    /// Every store collection handle this product belongs to, spelled the way the store spells them.
+    /// This is what a collection selection is matched against; `collection` only picks a tile colour.
+    let collectionHandles: [String]
     let price: Decimal
     let compareAtPrice: Decimal?
     let sizes: [String]
@@ -62,6 +66,7 @@ struct Product: Identifiable, Hashable, Sendable, Codable {
         handle: String,
         title: String,
         collection: ProductCollection,
+        collectionHandles: [String]? = nil,
         price: Decimal,
         compareAtPrice: Decimal? = nil,
         sizes: [String] = [],
@@ -74,6 +79,7 @@ struct Product: Identifiable, Hashable, Sendable, Codable {
         self.handle = handle
         self.title = title
         self.collection = collection
+        self.collectionHandles = collectionHandles ?? [collection.rawValue]
         self.price = price
         self.compareAtPrice = compareAtPrice
         self.sizes = sizes

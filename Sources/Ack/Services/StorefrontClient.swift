@@ -30,8 +30,23 @@ struct ProductPage: Sendable, Equatable {
     let products: [Product]
     let hasNextPage: Bool
     let endCursor: String?
+    /// True when the store answered with no such collection. A collection that does not exist for
+    /// this channel is not the same thing as a collection that exists and holds nothing, and the
+    /// shop says so rather than showing an empty shelf.
+    let collectionMissing: Bool
+
+    init(products: [Product], hasNextPage: Bool, endCursor: String?, collectionMissing: Bool = false) {
+        self.products = products
+        self.hasNextPage = hasNextPage
+        self.endCursor = endCursor
+        self.collectionMissing = collectionMissing
+    }
 
     static let empty = ProductPage(products: [], hasNextPage: false, endCursor: nil)
+
+    static func missing(collection handle: String) -> ProductPage {
+        ProductPage(products: [], hasNextPage: false, endCursor: nil, collectionMissing: true)
+    }
 }
 
 /// What the app needs from a storefront. The live Shopify client and the fixture client both
@@ -65,7 +80,6 @@ struct ShopifyStorefrontClient: StorefrontClient {
     }
 
     func products(inCollection handle: String?, first: Int, after: String?) async throws -> ProductPage {
-        let collection = handle.map { ProductCollection(storefrontHandle: $0) } ?? .other
         let data: Data
         if let handle {
             data = try await send(
@@ -78,7 +92,7 @@ struct ShopifyStorefrontClient: StorefrontClient {
                 variables: ProductsVariables(first: first, after: after)
             )
         }
-        return try Self.decodeProductPage(data, collection: collection)
+        return try Self.decodeProductPage(data, queriedHandle: handle)
     }
 
     private func send<Variables: Encodable>(_ query: String, variables: Variables) async throws -> Data {
@@ -123,16 +137,16 @@ struct ShopifyStorefrontClient: StorefrontClient {
         }
     }
 
-    /// Decodes a products page. A store that answers with no collection at all is an empty page,
-    /// not a failure; a body that cannot be read at all is a decoding error.
-    static func decodeProductPage(_ data: Data, collection: ProductCollection) throws -> ProductPage {
+    /// Decodes a products page. A collection the store does not return is reported as missing rather
+    /// than as an empty collection; a body that cannot be read at all is a decoding error.
+    static func decodeProductPage(_ data: Data, queriedHandle: String?) throws -> ProductPage {
         do {
             let response = try JSONDecoder().decode(ProductPageResponse.self, from: data)
             guard let connection = response.data.products ?? response.data.collection?.products else {
-                return .empty
+                return queriedHandle.map { ProductPage.missing(collection: $0) } ?? .empty
             }
             let products = connection.nodes.compactMap { node in
-                Product(storefront: node, collection: collection)
+                Product(storefront: node, collectionHandle: queriedHandle)
             }
             return ProductPage(
                 products: products,

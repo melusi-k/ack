@@ -30,6 +30,13 @@ struct ShopView: View {
                 .padding(.top, 48)
         } else if shop.products.isEmpty, case .failed(let message) = shop.catalogueState {
             failureView(message)
+        } else if case .collectionUnavailable = shop.catalogueState {
+            ContentUnavailableView(
+                "This collection is not in the app's shop channel",
+                systemImage: "shippingbox",
+                description: Text("The shop has it, but it is not published to the channel this app reads, so its products cannot be shown here.")
+            )
+            .padding(.top, 48)
         } else if shop.visibleProducts.isEmpty {
             ContentUnavailableView(
                 "Nothing to show",
