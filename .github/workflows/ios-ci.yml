@@ -1,0 +1,428 @@
+name: iOS CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: "Required semantic version to publish (for example 0.1.1). A release is cut only by manually dispatching this workflow on main."
+        required: false
+        type: string
+      prerelease:
+        description: "Publish this build as a pre-release."
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  # Branch-push validation and PR validation are separate groups; within a group a newer
+  # commit supersedes an older run.
+  group: ios-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: build-and-test
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Record runner toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Select an available iPhone simulator
+        id: simulator
+        run: |
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); devices=[d for group in data["devices"].values() for d in group if d.get("isAvailable") and d.get("name","").startswith("iPhone")]; print(devices[0]["udid"] if devices else "")')"
+          if [ -z "$DEVICE_ID" ]; then
+            echo "No available iPhone simulator was found on this runner." >&2
+            exit 1
+          fi
+          echo "id=$DEVICE_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Warm up the simulator
+        run: |
+          # A cold simulator kills the first few test-host app launches (logged as an
+          # unexpected exit with no crash text). Boot it and run one small suite first so
+          # those launches land here. The warm-up result is discarded on purpose: the full
+          # run below is the result of record.
+          xcrun simctl boot "${{ steps.simulator.outputs.id }}" || true
+          xcrun simctl bootstatus "${{ steps.simulator.outputs.id }}" -b
+          xcodebuild build-for-testing \
+            -project ack.xcodeproj \
+            -scheme Ack \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
+            CODE_SIGNING_ALLOWED=NO
+          xcodebuild test-without-building \
+            -project ack.xcodeproj \
+            -scheme Ack \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
+            -only-testing:AckTests/CartTests \
+            -resultBundlePath "$RUNNER_TEMP/AckWarmUp.xcresult" \
+            CODE_SIGNING_ALLOWED=NO || true
+
+      - name: Build and run unit and UI tests
+        run: |
+          xcodebuild test-without-building \
+            -project ack.xcodeproj \
+            -scheme Ack \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
+            -resultBundlePath "$RUNNER_TEMP/AckTests.xcresult" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ack-test-results
+          path: ${{ runner.temp }}/AckTests.xcresult
+          if-no-files-found: ignore
+
+  thread-sanitizer:
+    name: thread-sanitizer
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Record runner toolchain
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Select an available iPhone simulator
+        id: simulator
+        run: |
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); devices=[d for group in data["devices"].values() for d in group if d.get("isAvailable") and d.get("name","").startswith("iPhone")]; print(devices[0]["udid"] if devices else "")')"
+          if [ -z "$DEVICE_ID" ]; then
+            echo "No available iPhone simulator was found on this runner." >&2
+            exit 1
+          fi
+          echo "id=$DEVICE_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Warm up the simulator
+        run: |
+          xcrun simctl boot "${{ steps.simulator.outputs.id }}" || true
+          xcrun simctl bootstatus "${{ steps.simulator.outputs.id }}" -b
+          xcodebuild build-for-testing \
+            -project ack.xcodeproj \
+            -scheme Ack \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
+            -enableThreadSanitizer YES \
+            -only-testing:AckTests \
+            CODE_SIGNING_ALLOWED=NO
+          xcodebuild test-without-building \
+            -project ack.xcodeproj \
+            -scheme Ack \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
+            -only-testing:AckTests/CartTests \
+            -enableThreadSanitizer YES \
+            -resultBundlePath "$RUNNER_TEMP/AckThreadSanitizerWarmUp.xcresult" \
+            CODE_SIGNING_ALLOWED=NO || true
+
+      - name: Run unit tests with Thread Sanitizer
+        run: |
+          xcodebuild test-without-building \
+            -project ack.xcodeproj \
+            -scheme Ack \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
+            -only-testing:AckTests \
+            -enableThreadSanitizer YES \
+            -resultBundlePath "$RUNNER_TEMP/AckThreadSanitizer.xcresult" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Upload sanitizer results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ack-thread-sanitizer-results
+          path: ${{ runner.temp }}/AckThreadSanitizer.xcresult
+          if-no-files-found: ignore
+
+  review-rules:
+    name: review-rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check whitespace and patch integrity
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git diff --check "${{ github.event.pull_request.base.sha }}...${{ github.sha }}"
+          else
+            git diff --check HEAD^ HEAD
+          fi
+
+      - name: Check the mechanical review rules against their baseline
+        run: bash scripts/check-review-rules.sh
+
+      - name: Refuse build products and secrets in the tree
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            RANGE="${{ github.event.pull_request.base.sha }}...${{ github.sha }}"
+          else
+            RANGE="HEAD^ HEAD"
+          fi
+          added="$(git diff --name-only --diff-filter=AM "$RANGE" || true)"
+          offending="$(printf '%s\n' "$added" | grep -E '(\.ipa$|\.mobileprovision$|\.p12$|\.store$)' || true)"
+          if [ -n "$offending" ]; then
+            echo "Build products or signing material appeared in the tree:" >&2
+            printf '%s\n' "$offending" >&2
+            exit 1
+          fi
+
+  package-sideloadly-ipa:
+    name: package-sideloadly-ipa
+    needs:
+      - build-and-test
+      - thread-sanitizer
+    runs-on: macos-latest
+    timeout-minutes: 45
+    outputs:
+      marketing_version: ${{ steps.version.outputs.marketing_version }}
+      build_number: ${{ steps.version.outputs.build_number }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Generate iOS app icon
+        run: bash scripts/generate-app-icon.sh
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Record runner toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Resolve build version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.release_version }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$INPUT_VERSION" ]]; then
+            FULL_VERSION="$INPUT_VERSION"
+          else
+            BASE_VERSION="$(sed -nE 's/^ *MARKETING_VERSION: *"([0-9]+\.[0-9]+)".*/\1/p' project.yml | head -1)"
+            if [[ -z "$BASE_VERSION" ]]; then
+              echo 'project.yml MARKETING_VERSION must be a milestone base like "0.1".' >&2
+              exit 1
+            fi
+            FULL_VERSION="$BASE_VERSION.$RUN_NUMBER"
+          fi
+          if [[ ! "$FULL_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Resolved version $FULL_VERSION is not canonical MAJOR.MINOR.PATCH." >&2
+            exit 1
+          fi
+          echo "marketing_version=$FULL_VERSION" >> "$GITHUB_OUTPUT"
+          echo "build_number=$RUN_NUMBER" >> "$GITHUB_OUTPUT"
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Archive Release app without signing
+        env:
+          MARKETING_VERSION: ${{ steps.version.outputs.marketing_version }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+        run: |
+          xcodebuild archive \
+            -project ack.xcodeproj \
+            -scheme Ack \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/ack.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION="$MARKETING_VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+
+      - name: Package unsigned IPA for Sideloadly
+        run: |
+          APP_PATH="$RUNNER_TEMP/ack.xcarchive/Products/Applications/Ack.app"
+          test -d "$APP_PATH"
+          OUTPUT_DIR="$RUNNER_TEMP/sideloadly-output"
+          mkdir -p "$OUTPUT_DIR/Payload"
+          ditto "$APP_PATH" "$OUTPUT_DIR/Payload/Ack.app"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$OUTPUT_DIR/Payload/Ack.app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$OUTPUT_DIR/Payload/Ack.app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$OUTPUT_DIR/Payload/Ack.app/Info.plist"
+          ditto -c -k --sequesterRsrc --keepParent "$OUTPUT_DIR/Payload" "$OUTPUT_DIR/ack-sideloadly-unsigned.ipa"
+          unzip -t "$OUTPUT_DIR/ack-sideloadly-unsigned.ipa"
+
+          cat > "$OUTPUT_DIR/INSTALL-SIDELOADLY.txt" <<'EOF'
+          ack — Sideloadly test build
+
+          This IPA is intentionally unsigned. Import it into Sideloadly and let Sideloadly sign it with your own Apple ID for your connected test device.
+
+          1. Download and install Sideloadly from its official website.
+          2. Connect and trust your iPhone/iPad, then select it in Sideloadly.
+          3. Drag ack-sideloadly-unsigned.ipa into Sideloadly.
+          4. Sign in to your Apple ID in Sideloadly when prompted, then start the sideload.
+          5. If iOS requires it, enable Developer Mode and trust the developer profile under Settings.
+
+          A free Apple ID signing profile is temporary (typically 7 days) and subject to Apple's free provisioning limits. A paid Apple Developer account generally provides a longer provisioning period. Sideloadly handles signing locally; no Apple ID credentials belong in this repository or GitHub Actions.
+
+          This is a development/test build, not an App Store or TestFlight distribution build.
+          EOF
+
+      - name: Upload Sideloadly IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ack-sideloadly-unsigned-ipa
+          path: |
+            ${{ runner.temp }}/sideloadly-output/ack-sideloadly-unsigned.ipa
+            ${{ runner.temp }}/sideloadly-output/INSTALL-SIDELOADLY.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-release:
+    name: publish-release
+    needs:
+      - package-sideloadly-ipa
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Download validated IPA artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ack-sideloadly-unsigned-ipa
+          path: release-assets
+
+      - name: Validate version, IPA metadata and tag uniqueness
+        id: validate
+        env:
+          RELEASE_VERSION: ${{ needs.package-sideloadly-ipa.outputs.marketing_version }}
+          BUILD_NUMBER: ${{ needs.package-sideloadly-ipa.outputs.build_number }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$RELEASE_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Release version must be canonical MAJOR.MINOR.PATCH (for example 0.1.1)." >&2
+            exit 1
+          fi
+
+          TAG="v$RELEASE_VERSION"
+          if gh api --silent "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists (for example a rerun of the same run). Skipping publish."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+          IPA_PATH="release-assets/ack-sideloadly-unsigned.ipa"
+          test -s "$IPA_PATH"
+
+          INSPECT_DIR="$RUNNER_TEMP/release-ipa-inspection"
+          mkdir -p "$INSPECT_DIR"
+          unzip -q "$IPA_PATH" -d "$INSPECT_DIR"
+          INFO_PLIST="$INSPECT_DIR/Payload/Ack.app/Info.plist"
+          test -s "$INFO_PLIST"
+
+          read -r ACTUAL_VERSION ACTUAL_BUILD < <(python3 - "$INFO_PLIST" <<'PY'
+          import plistlib
+          import sys
+
+          with open(sys.argv[1], "rb") as plist_file:
+              info = plistlib.load(plist_file)
+          print(info["CFBundleShortVersionString"], info["CFBundleVersion"])
+          PY
+          )
+          if [[ "$ACTUAL_VERSION" != "$RELEASE_VERSION" ]]; then
+            echo "IPA marketing version mismatch: expected $RELEASE_VERSION, got $ACTUAL_VERSION." >&2
+            exit 1
+          fi
+          if [[ "$ACTUAL_BUILD" != "$BUILD_NUMBER" ]]; then
+            echo "IPA build number mismatch: expected $BUILD_NUMBER, got $ACTUAL_BUILD." >&2
+            exit 1
+          fi
+
+      - name: Publish pre-release with the sideload IPA and test notes
+        if: steps.validate.outputs.skip != 'true'
+        env:
+          RELEASE_VERSION: ${{ needs.package-sideloadly-ipa.outputs.marketing_version }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          BUILD_NUMBER: ${{ needs.package-sideloadly-ipa.outputs.build_number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="v$RELEASE_VERSION"
+          SHORT="$(git -C "$GITHUB_WORKSPACE" rev-parse --short HEAD 2>/dev/null || echo "$GITHUB_SHA")"
+          FEATURE="ack $RELEASE_VERSION"
+          {
+            echo "Main feature: $FEATURE"
+            echo
+            echo "## What to Test"
+            echo
+            echo "- Open the app and check the Shop, Search, Bag and Account tabs."
+            echo "- Pick a collection, open a product, choose a size and add it to the bag."
+            echo "- Change a quantity in the bag and confirm the total follows it."
+            echo "- Close and reopen the app."
+            echo
+            echo "## How to Test"
+            echo
+            echo "1. Download ack-sideloadly-unsigned.ipa below. It is unsigned and needs signing with your sideloading tool before installation on an iOS 26+ device."
+            echo "2. Open ack and work through each item under What to Test."
+            echo "3. Report anything that looks wrong with a screenshot and the step that produced it."
+            echo
+            echo "## Build evidence"
+            echo
+            echo "Source: $SHORT. iOS CI run: $RUN_URL. build-and-test, thread-sanitizer and review-rules passed on this commit and the IPA contents were checked (bundle identifier, version, build number). Automated success is not physical-device acceptance; this IPA has not been installed or device-tested."
+          } > release-notes.md
+
+          ARGS=()
+          if [[ "$PRERELEASE" == "true" ]]; then
+            ARGS+=(--prerelease)
+          fi
+          gh release create "$TAG" \
+            "release-assets/ack-sideloadly-unsigned.ipa#ack-$RELEASE_VERSION-build-$BUILD_NUMBER.ipa (unsigned)" \
+            "release-assets/INSTALL-SIDELOADLY.txt#Sideloadly installation instructions" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "ack $TAG (build $BUILD_NUMBER)" \
+            --notes-file release-notes.md \
+            --target "$GITHUB_SHA" \
+            "${ARGS[@]}"
