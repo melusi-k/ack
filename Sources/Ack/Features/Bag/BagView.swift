@@ -41,6 +41,15 @@ struct BagView: View {
             .sheet(isPresented: $isPresentingCheckout) {
                 checkoutSheet
             }
+            .task {
+                #if DEBUG
+                // A hook for capturing the checkout sheet on CI: launched with `-captureCheckout`,
+                // the bag opens the store's checkout once it has drawn. Debug builds only.
+                guard ProcessInfo.processInfo.arguments.contains("-captureCheckout") else { return }
+                try? await Task.sleep(for: .seconds(4))
+                if shop.canStartCheckout { isPresentingCheckout = true }
+                #endif
+            }
             .alert(
                 "Checkout could not open",
                 isPresented: Binding(
