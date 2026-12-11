@@ -117,19 +117,17 @@ jobs:
           SIM="${{ steps.simulator.outputs.id }}"
           xcrun simctl boot "$SIM" || true
           xcrun simctl bootstatus "$SIM" -b
-          APP="$(find "$RUNNER_TEMP" "$HOME/Library/Developer/Xcode/DerivedData" -maxdepth 6 -name 'Ack.app' -type d 2>/dev/null | head -1)"
+          APP="$(find "$RUNNER_TEMP" -name 'Ack.app' -type d 2>/dev/null | head -1)"
+          if [ -z "$APP" ]; then
+            APP="$(find "$HOME/Library/Developer/Xcode/DerivedData" -name 'Ack.app' -type d 2>/dev/null | head -1)"
+          fi
           if [ -z "$APP" ]; then
             echo "No built app was found to launch." >&2
             exit 1
           fi
-          echo "--- store connection diagnostics"
-          ls -l Config/Storefront.local.xcconfig || true
-          xcodebuild -project ack.xcodeproj -scheme Ack -showBuildSettings 2>/dev/null \
-            | grep -E '^ *(SHOPIFY_SHOP_DOMAIN|SHOPIFY_STOREFRONT_TOKEN|INFOPLIST_KEY_Shopify)' \
-            | sed -E 's/(SHOPIFY_STOREFRONT_TOKEN = ).*/\1<set>/' || true
-          /usr/libexec/PlistBuddy -c 'Print :ShopifyShopDomain' "$APP/Info.plist" || echo "ShopifyShopDomain missing"
-          TOKEN_LEN="$(/usr/libexec/PlistBuddy -c 'Print :ShopifyStorefrontToken' "$APP/Info.plist" 2>/dev/null | wc -c | tr -d ' ')"
-          echo "ShopifyStorefrontToken length in Info.plist: ${TOKEN_LEN}"
+          echo "Launching $APP"
+          echo "Shop domain in the built Info.plist: $(/usr/libexec/PlistBuddy -c 'Print :ShopifyShopDomain' "$APP/Info.plist" 2>/dev/null || echo missing)"
+          echo "Storefront token characters in the built Info.plist: $(/usr/libexec/PlistBuddy -c 'Print :ShopifyStorefrontToken' "$APP/Info.plist" 2>/dev/null | tr -d '\n' | wc -c | tr -d ' ')"
           xcrun simctl install "$SIM" "$APP"
           xcrun simctl launch "$SIM" com.melusi.ack
           sleep 20
