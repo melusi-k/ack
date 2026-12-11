@@ -1,5 +1,7 @@
 name: Capture checkout sheet
 
+# Touched to start a fresh capture: a push by the helper workflow does not trigger this one.
+
 # A screenshot of the product page on whatever store this build is configured with, written to the
 # shots-5 branch so the branch under test is not touched. Manual dispatch only, so the commit it
 # makes can never start another run.
