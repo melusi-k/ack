@@ -1,0 +1,3 @@
+# Written by scripts/generate-storefront-config.sh, locally or in CI. It carries the Storefront
+# access token, so it is never committed.
+Storefront.local.xcconfig

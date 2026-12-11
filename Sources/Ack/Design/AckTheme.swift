@@ -15,6 +15,8 @@ enum AckTheme {
             Color(red: 0.93, green: 0.95, blue: 0.88)
         case .homeware:
             Color(red: 0.95, green: 0.93, blue: 0.88)
+        case .other:
+            Color(uiColor: .secondarySystemBackground)
         }
     }
 }

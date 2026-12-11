@@ -6,8 +6,8 @@ enum StorefrontError: Error, Equatable {
     case decoding
 }
 
-/// The shop domain and public Storefront access token. Neither belongs in the repository;
-/// they arrive through the generated Info.plist once the store is connected.
+/// The shop domain and public Storefront access token. Neither belongs in the repository; they
+/// arrive through the generated Info.plist once the store is connected.
 struct StorefrontConfiguration: Sendable, Equatable {
     let shopDomain: String
     let accessToken: String
@@ -25,11 +25,30 @@ struct StorefrontConfiguration: Sendable, Equatable {
     }
 }
 
-protocol StorefrontClient: Sendable {
-    func products(in collection: ProductCollection, first: Int) async throws -> [Product]
+/// One page of products and the cursor needed to ask for the next one.
+struct ProductPage: Sendable, Equatable {
+    let products: [Product]
+    let hasNextPage: Bool
+    let endCursor: String?
+
+    static let empty = ProductPage(products: [], hasNextPage: false, endCursor: nil)
 }
 
-/// Reads products from the Shopify Storefront GraphQL API.
+/// What the app needs from a storefront. The live Shopify client and the fixture client both
+/// implement this, so every screen is built and tested against one contract.
+protocol StorefrontClient: Sendable {
+    func collections(first: Int) async throws -> [StorefrontCollection]
+    func products(inCollection handle: String?, first: Int, after: String?) async throws -> ProductPage
+}
+
+extension StorefrontClient {
+    /// Products in one of the collections the app models.
+    func products(in collection: ProductCollection, first: Int = 24, after: String? = nil) async throws -> ProductPage {
+        try await products(inCollection: collection.rawValue, first: first, after: after)
+    }
+}
+
+/// Reads the live shop through the Shopify Storefront GraphQL API.
 struct ShopifyStorefrontClient: StorefrontClient {
     /// The Storefront API version this client is written against.
     static let apiVersion = "2026-07"
@@ -40,7 +59,29 @@ struct ShopifyStorefrontClient: StorefrontClient {
         self.configuration = configuration
     }
 
-    func products(in collection: ProductCollection, first: Int = 24) async throws -> [Product] {
+    func collections(first: Int = 20) async throws -> [StorefrontCollection] {
+        let data = try await send(StorefrontQueries.collections, variables: CollectionsVariables(first: first))
+        return try Self.decodeCollections(data)
+    }
+
+    func products(inCollection handle: String?, first: Int, after: String?) async throws -> ProductPage {
+        let collection = handle.map { ProductCollection(storefrontHandle: $0) } ?? .other
+        let data: Data
+        if let handle {
+            data = try await send(
+                StorefrontQueries.collectionProducts,
+                variables: CollectionProductsVariables(handle: handle, first: first, after: after)
+            )
+        } else {
+            data = try await send(
+                StorefrontQueries.products,
+                variables: ProductsVariables(first: first, after: after)
+            )
+        }
+        return try Self.decodeProductPage(data, collection: collection)
+    }
+
+    private func send<Variables: Encodable>(_ query: String, variables: Variables) async throws -> Data {
         guard let configuration else { throw StorefrontError.notConfigured }
         guard let url = URL(string: "https://\(configuration.shopDomain)/api/\(Self.apiVersion)/graphql.json") else {
             throw StorefrontError.notConfigured
@@ -50,132 +91,76 @@ struct ShopifyStorefrontClient: StorefrontClient {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(configuration.accessToken, forHTTPHeaderField: "X-Shopify-Storefront-Access-Token")
-        request.httpBody = try JSONEncoder().encode(
-            GraphQLRequest(
-                query: Self.collectionProductsQuery,
-                variables: .init(handle: collection.rawValue, first: first)
-            )
-        )
+        guard let body = try? JSONEncoder().encode(GraphQLBody(query: query, variables: variables)) else {
+            throw StorefrontError.decoding
+        }
+        request.httpBody = body
 
-        let data: Data
         do {
-            (data, _) = try await URLSession.shared.data(for: request)
+            let (data, _) = try await URLSession.shared.data(for: request)
+            return data
         } catch {
             throw StorefrontError.transport
         }
-
-        return try Self.decodeProducts(data, collection: collection)
     }
 
-    static let collectionProductsQuery = """
-    query CollectionProducts($handle: String!, $first: Int!) {
-      collection(handle: $handle) {
-        products(first: $first) {
-          nodes {
-            id
-            handle
-            title
-            availableForSale
-            priceRange {
-              minVariantPrice {
-                amount
-                currencyCode
-              }
-            }
-            options {
-              name
-              values
-            }
-          }
-        }
-      }
-    }
-    """
-
-    /// Decodes a Storefront response body into products. Kept separate from the request so the
-    /// payload contract is tested without a network.
-    static func decodeProducts(_ data: Data, collection: ProductCollection) throws -> [Product] {
+    /// Decodes a collections response body. Kept separate from the request so the payload contract
+    /// is tested without a network.
+    static func decodeCollections(_ data: Data) throws -> [StorefrontCollection] {
         do {
-            let response = try JSONDecoder().decode(ProductsResponse.self, from: data)
-            return response.data.collection?.products.nodes.compactMap {
-                Product(shopify: $0, collection: collection)
-            } ?? []
+            let response = try JSONDecoder().decode(CollectionsResponse.self, from: data)
+            return response.data.collections.nodes.map { node in
+                StorefrontCollection(
+                    id: node.id,
+                    handle: node.handle,
+                    title: node.title,
+                    descriptionText: node.description ?? "",
+                    imageURL: node.image.flatMap { URL(string: $0.url) }
+                )
+            }
+        } catch {
+            throw StorefrontError.decoding
+        }
+    }
+
+    /// Decodes a products page. A store that answers with no collection at all is an empty page,
+    /// not a failure; a body that cannot be read at all is a decoding error.
+    static func decodeProductPage(_ data: Data, collection: ProductCollection) throws -> ProductPage {
+        do {
+            let response = try JSONDecoder().decode(ProductPageResponse.self, from: data)
+            guard let connection = response.data.products ?? response.data.collection?.products else {
+                return .empty
+            }
+            let products = connection.nodes.compactMap { node in
+                Product(storefront: node, collection: collection)
+            }
+            return ProductPage(
+                products: products,
+                hasNextPage: connection.pageInfo.hasNextPage,
+                endCursor: connection.pageInfo.endCursor
+            )
         } catch {
             throw StorefrontError.decoding
         }
     }
 }
 
-private struct GraphQLRequest: Encodable {
-    struct Variables: Encodable {
-        let handle: String
-        let first: Int
-    }
-
+private struct GraphQLBody<Variables: Encodable>: Encodable {
     let query: String
     let variables: Variables
 }
 
-struct ProductsResponse: Decodable {
-    struct Payload: Decodable {
-        let collection: CollectionPayload?
-    }
-
-    struct CollectionPayload: Decodable {
-        let products: Products
-    }
-
-    struct Products: Decodable {
-        let nodes: [Node]
-    }
-
-    struct Node: Decodable {
-        struct PriceRange: Decodable {
-            struct Amount: Decodable {
-                let amount: String
-                let currencyCode: String
-            }
-
-            let minVariantPrice: Amount
-        }
-
-        struct Option: Decodable {
-            let name: String
-            let values: [String]
-        }
-
-        let id: String
-        let handle: String
-        let title: String
-        let availableForSale: Bool
-        let priceRange: PriceRange
-        let options: [Option]
-    }
-
-    let data: Payload
+private struct CollectionsVariables: Encodable {
+    let first: Int
 }
 
-extension Product {
-    /// Builds a product from a Storefront node. Returns nil when the price is unreadable or the
-    /// store answers in a currency the app cannot present, rather than showing a wrong amount.
-    init?(shopify node: ProductsResponse.Node, collection: ProductCollection) {
-        let amount = node.priceRange.minVariantPrice
-        guard
-            amount.currencyCode == "ZAR",
-            let price = Decimal(string: amount.amount, locale: Locale(identifier: "en_US_POSIX"))
-        else {
-            return nil
-        }
+private struct CollectionProductsVariables: Encodable {
+    let handle: String
+    let first: Int
+    let after: String?
+}
 
-        let sizes = node.options.first { $0.name.caseInsensitiveCompare("Size") == .orderedSame }?.values ?? []
-        self.init(
-            id: node.id,
-            handle: node.handle,
-            title: node.title,
-            collection: collection,
-            price: price,
-            sizes: sizes,
-            isAvailable: node.availableForSale
-        )
-    }
+private struct ProductsVariables: Encodable {
+    let first: Int
+    let after: String?
 }

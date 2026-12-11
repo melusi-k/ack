@@ -3,23 +3,55 @@ import Testing
 @testable import Ack
 
 struct StorefrontDecodingTests {
-    private func payload(amount: String = "349.99", currency: String = "ZAR") -> Data {
+    /// A recorded collection-products response: one product, two size options, three variants, one
+    /// of them out of stock, and a second page behind a cursor.
+    private func pagePayload(
+        amount: String = "349.99",
+        currency: String = "ZAR",
+        hasNextPage: Bool = true,
+        endCursor: String? = "cursor-2"
+    ) -> Data {
+        let cursor = endCursor.map { "\"\($0)\"" } ?? "null"
         let json = """
         {
           "data": {
             "collection": {
               "products": {
+                "pageInfo": { "hasNextPage": \(hasNextPage), "endCursor": \(cursor) },
                 "nodes": [
                   {
                     "id": "gid://shopify/Product/1",
                     "handle": "wrap-dress",
                     "title": "Wrap dress",
+                    "description": "A soft jersey wrap dress.",
                     "availableForSale": true,
+                    "featuredImage": { "url": "https://cdn.shopify.com/wrap-dress.jpg" },
                     "priceRange": { "minVariantPrice": { "amount": "\(amount)", "currencyCode": "\(currency)" } },
                     "options": [
                       { "name": "Colour", "values": ["Black", "Navy"] },
                       { "name": "Size", "values": ["S", "M", "L"] }
-                    ]
+                    ],
+                    "variants": {
+                      "nodes": [
+                        {
+                          "id": "gid://shopify/ProductVariant/1",
+                          "availableForSale": true,
+                          "quantityAvailable": 4,
+                          "selectedOptions": [{ "name": "Size", "value": "S" }]
+                        },
+                        {
+                          "id": "gid://shopify/ProductVariant/2",
+                          "availableForSale": false,
+                          "quantityAvailable": 0,
+                          "selectedOptions": [{ "name": "Size", "value": "M" }]
+                        },
+                        {
+                          "id": "gid://shopify/ProductVariant/3",
+                          "availableForSale": true,
+                          "selectedOptions": [{ "name": "Size", "value": "L" }]
+                        }
+                      ]
+                    }
                   }
                 ]
               }
@@ -30,43 +62,110 @@ struct StorefrontDecodingTests {
         return Data(json.utf8)
     }
 
-    @Test func decodesAProductFromAStorefrontPayload() throws {
-        let products = try ShopifyStorefrontClient.decodeProducts(payload(), collection: .womenswear)
+    @Test func decodesAProductPageFromACollectionPayload() throws {
+        let page = try ShopifyStorefrontClient.decodeProductPage(pagePayload(), collection: .womenswear)
 
-        #expect(products.count == 1)
-        let product = try #require(products.first)
+        #expect(page.products.count == 1)
+        let product = try #require(page.products.first)
         #expect(product.title == "Wrap dress")
         #expect(product.handle == "wrap-dress")
         #expect(product.price == Decimal(34999) / 100)
         #expect(product.sizes == ["S", "M", "L"])
+        #expect(product.descriptionText == "A soft jersey wrap dress.")
+        #expect(product.imageURL?.absoluteString == "https://cdn.shopify.com/wrap-dress.jpg")
         #expect(product.collection == .womenswear)
         #expect(product.isAvailable)
+        #expect(page.hasNextPage)
+        #expect(page.endCursor == "cursor-2")
+    }
+
+    @Test func decodesVariantStockFromTheSamePayload() throws {
+        let page = try ShopifyStorefrontClient.decodeProductPage(pagePayload(), collection: .womenswear)
+        let product = try #require(page.products.first)
+
+        #expect(product.variants.count == 3)
+        #expect(product.variants.map(\.size) == ["S", "M", "L"])
+        #expect(product.availableSizes == ["S", "L"])
+        #expect(product.variants[0].quantityAvailable == 4)
+        #expect(product.variants[2].quantityAvailable == nil)
+        #expect(product.hasStock)
+    }
+
+    @Test func decodesATopLevelProductsPage() throws {
+        let json = """
+        { "data": { "products": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] } } }
+        """
+
+        let page = try ShopifyStorefrontClient.decodeProductPage(Data(json.utf8), collection: .other)
+
+        #expect(page.products.isEmpty)
+        #expect(page.hasNextPage == false)
+        #expect(page.endCursor == nil)
     }
 
     @Test func dropsAProductPricedInAnotherCurrency() throws {
-        let products = try ShopifyStorefrontClient.decodeProducts(payload(currency: "USD"), collection: .womenswear)
+        let page = try ShopifyStorefrontClient.decodeProductPage(pagePayload(currency: "USD"), collection: .womenswear)
 
-        #expect(products.isEmpty)
+        #expect(page.products.isEmpty)
     }
 
     @Test func dropsAProductWhoseAmountDoesNotParse() throws {
-        let products = try ShopifyStorefrontClient.decodeProducts(payload(amount: "price on request"), collection: .womenswear)
+        let page = try ShopifyStorefrontClient.decodeProductPage(
+            pagePayload(amount: "price on request"),
+            collection: .womenswear
+        )
 
-        #expect(products.isEmpty)
+        #expect(page.products.isEmpty)
     }
 
-    @Test func missingCollectionIsAnEmptyCatalogueRatherThanAFailure() throws {
-        let json = #"{"data":{"collection":null}}"#
+    @Test func missingCollectionIsAnEmptyPageRatherThanAFailure() throws {
+        let json = #"{"data":{"collection":null,"products":null}}"#
 
-        let products = try ShopifyStorefrontClient.decodeProducts(Data(json.utf8), collection: .homeware)
+        let page = try ShopifyStorefrontClient.decodeProductPage(Data(json.utf8), collection: .homeware)
 
-        #expect(products.isEmpty)
+        #expect(page.products.isEmpty)
     }
 
     @Test func malformedPayloadReportsADecodingError() {
         #expect(throws: StorefrontError.decoding) {
-            try ShopifyStorefrontClient.decodeProducts(Data("not json".utf8), collection: .kids)
+            try ShopifyStorefrontClient.decodeProductPage(Data("not json".utf8), collection: .kids)
         }
+    }
+
+    @Test func decodesCollectionsWithAndWithoutImages() throws {
+        let json = """
+        {
+          "data": {
+            "collections": {
+              "nodes": [
+                {
+                  "id": "gid://shopify/Collection/1",
+                  "handle": "womenswear",
+                  "title": "Women",
+                  "description": "Womenswear",
+                  "image": { "url": "https://cdn.shopify.com/women.jpg" }
+                },
+                {
+                  "id": "gid://shopify/Collection/2",
+                  "handle": "menswear",
+                  "title": "Men",
+                  "description": null,
+                  "image": null
+                }
+              ]
+            }
+          }
+        }
+        """
+
+        let collections = try ShopifyStorefrontClient.decodeCollections(Data(json.utf8))
+
+        #expect(collections.count == 2)
+        #expect(collections[0].title == "Women")
+        #expect(collections[0].descriptionText == "Womenswear")
+        #expect(collections[0].imageURL?.absoluteString == "https://cdn.shopify.com/women.jpg")
+        #expect(collections[1].descriptionText.isEmpty)
+        #expect(collections[1].imageURL == nil)
     }
 
     @Test func unconfiguredClientRefusesToCallTheNetwork() async {
@@ -74,6 +173,9 @@ struct StorefrontDecodingTests {
 
         await #expect(throws: StorefrontError.notConfigured) {
             try await client.products(in: .womenswear)
+        }
+        await #expect(throws: StorefrontError.notConfigured) {
+            try await client.collections(first: 4)
         }
     }
 }

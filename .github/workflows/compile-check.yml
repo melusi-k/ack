@@ -35,6 +35,12 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      - name: Write the store connection for this build
+        env:
+          SHOPIFY_SHOP_DOMAIN: ${{ vars.SHOPIFY_SHOP_DOMAIN }}
+          SHOPIFY_STOREFRONT_TOKEN: ${{ secrets.SHOPIFY_STOREFRONT_TOKEN }}
+        run: bash scripts/generate-storefront-config.sh
+
       - name: Generate Xcode project
         run: xcodegen generate
 

@@ -33,6 +33,8 @@ jobs:
     name: build-and-test
     runs-on: macos-latest
     timeout-minutes: 45
+    permissions:
+      contents: write
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -47,6 +49,12 @@ jobs:
           sw_vers
           xcodebuild -version
           xcodebuild -showsdks
+
+      - name: Write the store connection for this build
+        env:
+          SHOPIFY_SHOP_DOMAIN: ${{ vars.SHOPIFY_SHOP_DOMAIN }}
+          SHOPIFY_STOREFRONT_TOKEN: ${{ secrets.SHOPIFY_STOREFRONT_TOKEN }}
+        run: bash scripts/generate-storefront-config.sh
 
       - name: Generate Xcode project
         run: xcodegen generate
@@ -99,6 +107,44 @@ jobs:
           path: ${{ runner.temp }}/AckTests.xcresult
           if-no-files-found: ignore
 
+      # A picture of the app on whatever store this build was configured with. It runs only on a
+      # manual dispatch, so a commit of its own output can never start another run, and it lands on
+      # the screenshots branch rather than the branch under test.
+      - name: Capture the Shop tab
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          set -euo pipefail
+          SIM="${{ steps.simulator.outputs.id }}"
+          xcrun simctl boot "$SIM" || true
+          xcrun simctl bootstatus "$SIM" -b
+          APP="$(find "$RUNNER_TEMP" -name 'Ack.app' -type d 2>/dev/null | head -1)"
+          if [ -z "$APP" ]; then
+            APP="$(find "$HOME/Library/Developer/Xcode/DerivedData" -name 'Ack.app' -type d 2>/dev/null | head -1)"
+          fi
+          if [ -z "$APP" ]; then
+            echo "No built app was found to launch." >&2
+            exit 1
+          fi
+          echo "Launching $APP"
+          echo "Shop domain in the built Info.plist: $(/usr/libexec/PlistBuddy -c 'Print :ShopifyShopDomain' "$APP/Info.plist" 2>/dev/null || echo missing)"
+          echo "Storefront token characters in the built Info.plist: $(/usr/libexec/PlistBuddy -c 'Print :ShopifyStorefrontToken' "$APP/Info.plist" 2>/dev/null | tr -d '\n' | wc -c | tr -d ' ')"
+          xcrun simctl install "$SIM" "$APP"
+          xcrun simctl launch "$SIM" com.melusi.ack
+          sleep 20
+          xcrun simctl io "$SIM" screenshot shop.png
+          # Scaled down so the base64 copy stays small enough to read back through the API.
+          sips -Z 1200 shop.png --out shop-small.png >/dev/null
+          NAME="shop-build${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"
+          mkdir -p docs/screenshots
+          base64 < shop-small.png > "docs/screenshots/${NAME}.png.b64"
+          printf '%s\n' "Shop tab, build ${GITHUB_RUN_NUMBER}, head ${GITHUB_SHA}, workflow run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" > "docs/screenshots/${NAME}.txt"
+          git config user.name "ack build agent"
+          git config user.email "ack-build-agent@users.noreply.github.com"
+          git checkout -b screenshots
+          git add docs/screenshots
+          git commit -m "Screenshot: Shop tab, build ${GITHUB_RUN_NUMBER}, ${GITHUB_SHA::7}"
+          git push --force origin HEAD:screenshots
+
   thread-sanitizer:
     name: thread-sanitizer
     runs-on: macos-latest
@@ -114,6 +160,12 @@ jobs:
         run: |
           xcodebuild -version
           xcodebuild -showsdks
+
+      - name: Write the store connection for this build
+        env:
+          SHOPIFY_SHOP_DOMAIN: ${{ vars.SHOPIFY_SHOP_DOMAIN }}
+          SHOPIFY_STOREFRONT_TOKEN: ${{ secrets.SHOPIFY_STOREFRONT_TOKEN }}
+        run: bash scripts/generate-storefront-config.sh
 
       - name: Generate Xcode project
         run: xcodegen generate
@@ -252,6 +304,12 @@ jobs:
           fi
           echo "marketing_version=$FULL_VERSION" >> "$GITHUB_OUTPUT"
           echo "build_number=$RUN_NUMBER" >> "$GITHUB_OUTPUT"
+
+      - name: Write the store connection for this build
+        env:
+          SHOPIFY_SHOP_DOMAIN: ${{ vars.SHOPIFY_SHOP_DOMAIN }}
+          SHOPIFY_STOREFRONT_TOKEN: ${{ secrets.SHOPIFY_STOREFRONT_TOKEN }}
+        run: bash scripts/generate-storefront-config.sh
 
       - name: Generate Xcode project
         run: xcodegen generate

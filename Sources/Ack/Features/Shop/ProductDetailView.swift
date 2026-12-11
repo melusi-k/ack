@@ -86,7 +86,7 @@ struct ProductDetailView: View {
 
 #Preview {
     NavigationStack {
-        ProductDetailView(product: Product.sampleCatalogue[0])
+        ProductDetailView(product: Product.fixtureCatalogue[0])
             .environment(ShopStore())
     }
 }
