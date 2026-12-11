@@ -33,7 +33,9 @@ struct ProductDetailSelectionTests {
         ])
         var selection = ProductSelection(product: subject)
 
-        #expect(selection.select(size: "M") == false)
+        let choseUnavailableSize = selection.select(size: "M")
+
+        #expect(choseUnavailableSize == false)
         #expect(selection.selectedSize == nil)
         #expect(selection.unavailableSizes == ["M"])
     }
@@ -58,7 +60,10 @@ struct ProductDetailSelectionTests {
         var selection = ProductSelection(product: subject)
 
         #expect(selection.canAddToBag == false)
-        #expect(selection.select(size: "M"))
+
+        let choseStockedSize = selection.select(size: "M")
+
+        #expect(choseStockedSize)
         #expect(selection.canAddToBag)
         #expect(selection.selectedVariant?.size == "M")
     }
@@ -107,7 +112,10 @@ struct ProductDetailSelectionTests {
         #expect(selection.isSoldOut)
         #expect(selection.canAddToBag == false)
         #expect(selection.stockSummary == "Out of stock")
-        #expect(selection.select(size: "S") == false)
+
+        let choseSoldOutSize = selection.select(size: "S")
+
+        #expect(choseSoldOutSize == false)
         #expect(selection.canAddToBag == false)
     }
 
