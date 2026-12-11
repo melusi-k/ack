@@ -31,31 +31,30 @@ struct FixtureStorefrontClient: StorefrontClient {
         } else {
             matching = catalogue
         }
-        return page(of: matching, first: first, after: after)
+        return page(from: matching, first: first, after: after)
     }
 
-    /// The same search contract the live client answers: the filter, the words, and the order, all
-    /// applied to the fixed catalogue instead of the network.
-    func searchProducts(text: String, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage {
-        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let matching = catalogue
-            .filter { filter.matches($0) }
-            .filter { words.isEmpty || $0.title.localizedCaseInsensitiveContains(words) }
-            .ordered(by: filter.sort)
-        return page(of: matching, first: first, after: after)
+    func products(matching query: String, first: Int, after: String?) async throws -> ProductPage {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.isEmpty == false else { return page(from: catalogue, first: first, after: after) }
+        let matching = catalogue.filter { product in
+            product.title.localizedCaseInsensitiveContains(trimmed)
+                || product.descriptionText.localizedCaseInsensitiveContains(trimmed)
+                || product.collection.title.localizedCaseInsensitiveContains(trimmed)
+        }
+        return page(from: matching, first: first, after: after)
     }
 
-    /// One page of a list, in the same shape the live store answers with: the products, whether there
-    /// is another page, and a cursor that is the index of the next one.
-    private func page(of matching: [Product], first: Int, after: String?) -> ProductPage {
+    /// The fixture's cursor is the offset of the next product, which is enough to exercise paging
+    /// without pretending to be Shopify's opaque cursor.
+    private func page(from products: [Product], first: Int, after: String?) -> ProductPage {
         let start = after.flatMap(Int.init) ?? 0
-        guard start >= 0, start < matching.count, first > 0 else { return .empty }
+        guard start >= 0, start < products.count, first > 0 else { return .empty }
 
-        let limit = min(min(first, pageSize), matching.count - start)
-        let slice = Array(matching[start..<(start + limit)])
+        let limit = min(min(first, pageSize), products.count - start)
+        let slice = Array(products[start..<(start + limit)])
         let next = start + limit
-        let hasNextPage = next < matching.count
+        let hasNextPage = next < products.count
         return ProductPage(products: slice, hasNextPage: hasNextPage, endCursor: hasNextPage ? String(next) : nil)
     }
 }
-

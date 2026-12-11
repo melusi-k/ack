@@ -39,9 +39,8 @@ struct ProductPage: Sendable, Equatable {
 protocol StorefrontClient: Sendable {
     func collections(first: Int) async throws -> [StorefrontCollection]
     func products(inCollection handle: String?, first: Int, after: String?) async throws -> ProductPage
-    /// Products matching a shopper's search. `text` may be empty: a filter on its own is a search, and
-    /// so is an empty query with no filter, which is the whole catalogue.
-    func searchProducts(text: String, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage
+    /// Products matching a shopper's search terms, as the store itself ranks them.
+    func products(matching query: String, first: Int, after: String?) async throws -> ProductPage
 }
 
 extension StorefrontClient {
@@ -84,20 +83,14 @@ struct ShopifyStorefrontClient: StorefrontClient {
         return try Self.decodeProductPage(data, collection: collection)
     }
 
-    func searchProducts(text: String, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage {
-        let query = filter.storefrontQuery(text: text)
+    /// Search runs against the shop-wide product list with the store's own search query, so the
+    /// ranking and the matches are the store's, not a filter over what happens to be loaded.
+    func products(matching query: String, first: Int, after: String?) async throws -> ProductPage {
         let data = try await send(
             StorefrontQueries.searchProducts,
-            variables: SearchProductsVariables(
-                query: query.isEmpty ? nil : query,
-                first: first,
-                after: after,
-                sortKey: filter.sort.storefrontSortKey(isSearching: query.isEmpty == false),
-                reverse: filter.sort.isDescending
-            )
+            variables: SearchProductsVariables(query: query, first: first, after: after)
         )
-        let fallback = filter.collectionHandle.map { ProductCollection(storefrontHandle: $0) } ?? .other
-        return try Self.decodeProductPage(data, collection: fallback)
+        return try Self.decodeProductPage(data, collection: .other)
     }
 
     private func send<Variables: Encodable>(_ query: String, variables: Variables) async throws -> Data {
@@ -184,13 +177,8 @@ private struct ProductsVariables: Encodable {
     let after: String?
 }
 
-/// The variables of a search. `query` is nil rather than empty when nothing narrows the search, which
-/// is how the store is told to return the whole catalogue instead of matching the empty string.
 private struct SearchProductsVariables: Encodable {
-    let query: String?
+    let query: String
     let first: Int
     let after: String?
-    let sortKey: String?
-    let reverse: Bool
 }
-

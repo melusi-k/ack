@@ -53,9 +53,9 @@ enum StorefrontQueries {
     }
     """
 
-    static let products = """
-    query Products($first: Int!, $after: String) {
-      products(first: $first, after: $after) {
+    static let searchProducts = """
+    query SearchProducts($query: String!, $first: Int!, $after: String) {
+      products(first: $first, query: $query, after: $after) {
         pageInfo { hasNextPage endCursor }
         nodes {
     \(productFields)
@@ -64,11 +64,9 @@ enum StorefrontQueries {
     }
     """
 
-    /// A shopper's search: the words and the parts of the filter the store can answer, with the order
-    /// they asked for. It asks for the same product fields as the feed so one decoder reads both.
-    static let searchProducts = """
-    query SearchProducts($query: String, $first: Int!, $after: String, $sortKey: ProductSortKeys, $reverse: Boolean) {
-      products(first: $first, after: $after, query: $query, sortKey: $sortKey, reverse: $reverse) {
+    static let products = """
+    query Products($first: Int!, $after: String) {
+      products(first: $first, after: $after) {
         pageInfo { hasNextPage endCursor }
         nodes {
     \(productFields)
@@ -185,8 +183,10 @@ struct ProductPageResponse: Decodable {
 }
 
 extension Product {
-    /// Builds a product from a Storefront node. Returns nil when the price is unreadable or the store
-    /// answers in a currency the app cannot present, rather than showing a wrong amount.
+    /// Builds a product from a Storefront node. `collection` is the fallback used when the product
+    /// reports no collection of its own, which is what a shop-wide search returns. Returns nil when
+    /// the price is unreadable or the store answers in a currency the app cannot present, rather
+    /// than showing a wrong amount.
     init?(storefront node: ProductPageResponse.Node, collection fallback: ProductCollection) {
         let money = node.priceRange.minVariantPrice
         guard
@@ -251,4 +251,3 @@ extension ProductCollection {
         }
     }
 }
-

@@ -12,7 +12,7 @@ private struct FailingStorefrontClient: StorefrontClient {
         throw StorefrontError.transport
     }
 
-    func searchProducts(text: String, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage {
+    func products(matching query: String, first: Int, after: String?) async throws -> ProductPage {
         throw StorefrontError.transport
     }
 }
@@ -83,4 +83,3 @@ struct CatalogueLoadingTests {
         #expect(store.products.count == Product.fixtureCatalogue.count)
     }
 }
-

@@ -2,215 +2,88 @@ import SwiftUI
 
 struct SearchView: View {
     @Environment(ShopStore.self) private var shop
-    @State private var isShowingFilters = false
+    @State private var isFiltering = false
 
     var body: some View {
         @Bindable var shop = shop
         NavigationStack {
-            content
-                .navigationTitle("Search")
-                .navigationDestination(for: Product.self) { product in
-                    ProductDetailView(product: product)
+            Group {
+                if shop.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    ContentUnavailableView(
+                        "Search the shop",
+                        systemImage: "magnifyingglass",
+                        description: Text("Look for a product, then narrow the results by department, size, price or stock.")
+                    )
+                } else if shop.searchResults.isEmpty, case .loading = shop.searchState {
+                    ProgressView("Searching")
+                        .frame(maxWidth: .infinity)
+                } else if case .failed(let message) = shop.searchState {
+                    failureView(message)
+                } else if shop.filteredSearchResults.isEmpty {
+                    ContentUnavailableView(
+                        "No matches",
+                        systemImage: "magnifyingglass",
+                        description: Text(
+                            shop.filter.isEmpty
+                                ? "Nothing matches this search."
+                                : "Nothing matches this search with those filters."
+                        )
+                    )
+                } else {
+                    results
                 }
-                .searchable(text: $shop.searchText, prompt: "Search the shop")
-                .onSubmit(of: .search) {
-                    Task { await shop.search() }
-                }
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        filterButton
-                    }
-                }
-                .sheet(isPresented: $isShowingFilters) {
-                    SearchFilterSheet()
-                }
-        }
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        switch shop.searchState {
-        case .idle:
-            ContentUnavailableView(
-                "Search the shop",
-                systemImage: "magnifyingglass",
-                description: Text("Type what you are looking for, or narrow the catalogue with filters.")
-            )
-        case .searching:
-            ProgressView("Searching the shop")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .failed(let message):
-            VStack(spacing: 12) {
-                ContentUnavailableView(
-                    "The search did not run",
-                    systemImage: "wifi.exclamationmark",
-                    description: Text(message)
-                )
-                Button("Try again") {
-                    Task { await shop.search() }
-                }
-                .buttonStyle(.borderedProminent)
             }
-        case .results:
-            results
+            .navigationTitle("Search")
+            .navigationDestination(for: Product.self) { product in
+                ProductDetailView(product: product)
+            }
+            .searchable(text: $shop.searchText, prompt: "Search the shop")
+            .onSubmit(of: .search) {
+                Task { await shop.search() }
+            }
+            .toolbar { filterToolbarItem }
+            .sheet(isPresented: $isFiltering) {
+                SearchFilterSheet()
+            }
         }
     }
 
-    @ViewBuilder
     private var results: some View {
-        if shop.searchResults.isEmpty {
-            ContentUnavailableView(
-                "No products match",
-                systemImage: "line.3.horizontal.decrease.circle",
-                description: Text("Try different words, or clear the filters and search again.")
-            )
-        } else {
-            List {
-                if shop.filter.isClear == false {
-                    Section {
-                        HStack {
-                            Text(filterSummary)
-                            Spacer()
-                            Button("Clear") {
-                                Task { await shop.clearFilters() }
-                            }
-                        }
-                        .font(.footnote)
+        List {
+            Section {
+                ForEach(shop.filteredSearchResults) { product in
+                    NavigationLink(value: product) {
+                        row(for: product)
                     }
                 }
-                Section {
-                    ForEach(shop.searchResults) { product in
-                        NavigationLink(value: product) {
-                            SearchResultRow(product: product)
-                        }
-                    }
-                    if shop.canLoadMoreSearchResults {
-                        Button("Load more") {
-                            Task { await shop.loadMoreSearchResults() }
-                        }
+                if shop.canLoadMoreSearchResults {
+                    Button("Load more") {
+                        Task { await shop.loadMoreSearchResults() }
                     }
                 }
-            }
-        }
-    }
-
-    private var filterButton: some View {
-        Button {
-            isShowingFilters = true
-        } label: {
-            Label(
-                shop.filter.activeCount == 0 ? "Filters" : "Filters (\(shop.filter.activeCount))",
-                systemImage: shop.filter.activeCount == 0
-                    ? "line.3.horizontal.decrease.circle"
-                    : "line.3.horizontal.decrease.circle.fill"
-            )
-        }
-    }
-
-    /// How many filters are narrowing the results, in words rather than as a bare number.
-    private var filterSummary: String {
-        let count = shop.filter.activeCount
-        return count == 1 ? "1 filter is narrowing these results" : "\(count) filters are narrowing these results"
-    }
-}
-
-/// The filters the PRD names: size, price and availability, plus the order of the results. Nothing
-/// here is applied until the shopper asks for the results, so a half-made choice never hides products
-/// they were looking at.
-struct SearchFilterSheet: View {
-    @Environment(ShopStore.self) private var shop
-    @Environment(\.dismiss) private var dismiss
-
-    /// The sizes a shopper looks for first. The store's own size lists are wider; the search text is
-    /// what reaches the rest.
-    private let sizes = ["XS", "S", "M", "L", "XL", "6", "8", "10", "12", "14", "16"]
-
-    private let ranges = [
-        PriceRange(minimum: 0, maximum: 150),
-        PriceRange(minimum: 150, maximum: 300),
-        PriceRange(minimum: 300, maximum: 500),
-        PriceRange(minimum: 500)
-    ]
-
-    var body: some View {
-        @Bindable var shop = shop
-        NavigationStack {
-            Form {
-                Section("Sort") {
-                    Picker("Order", selection: $shop.filter.sort) {
+            } header: {
+                HStack {
+                    Text(resultCountLabel)
+                    Spacer()
+                    Picker("Sort", selection: sortBinding) {
                         ForEach(ProductSort.allCases) { sort in
                             Text(sort.title).tag(sort)
                         }
                     }
-                    .pickerStyle(.inline)
+                    .pickerStyle(.menu)
                     .labelsHidden()
-                }
-
-                Section("Size") {
-                    ForEach(sizes, id: \.self) { size in
-                        Button {
-                            shop.filter.toggleSize(size)
-                        } label: {
-                            HStack {
-                                Text(size)
-                                Spacer()
-                                if shop.filter.sizes.contains(size) {
-                                    Image(systemName: "checkmark")
-                                }
-                            }
-                        }
-                        .accessibilityAddTraits(shop.filter.sizes.contains(size) ? .isSelected : [])
-                    }
-                }
-
-                Section("Price") {
-                    ForEach(ranges, id: \.self) { range in
-                        Button {
-                            shop.filter.priceRange = shop.filter.priceRange == range ? nil : range
-                        } label: {
-                            HStack {
-                                Text(range.title)
-                                Spacer()
-                                if shop.filter.priceRange == range {
-                                    Image(systemName: "checkmark")
-                                }
-                            }
-                        }
-                        .accessibilityAddTraits(shop.filter.priceRange == range ? .isSelected : [])
-                    }
-                }
-
-                Section("Availability") {
-                    Toggle("In stock only", isOn: $shop.filter.inStockOnly)
-                }
-
-                Section {
-                    Button("Clear filters") {
-                        shop.filter.clear()
-                    }
-                    .disabled(shop.filter.isClear)
-                }
-            }
-            .navigationTitle("Filters")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Show results") {
-                        Task { await shop.search() }
-                        dismiss()
-                    }
+                    .accessibilityLabel("Sort results")
                 }
             }
         }
     }
-}
 
-private struct SearchResultRow: View {
-    let product: Product
+    private var resultCountLabel: String {
+        let count = shop.filteredSearchResults.count
+        return count == 1 ? "1 result" : "\(count) results"
+    }
 
-    var body: some View {
+    private func row(for product: Product) -> some View {
         HStack(spacing: 12) {
             Rectangle()
                 .fill(AckTheme.surface(for: product.collection))
@@ -224,6 +97,10 @@ private struct SearchResultRow: View {
                         } placeholder: {
                             EmptyView()
                         }
+                    } else {
+                        Text(String(product.title.prefix(1)))
+                            .font(.headline)
+                            .foregroundStyle(AckTheme.accent.opacity(0.5))
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -240,6 +117,39 @@ private struct SearchResultRow: View {
                 }
             }
         }
+    }
+
+    private func failureView(_ message: String) -> some View {
+        VStack(spacing: 12) {
+            ContentUnavailableView(
+                "The search did not run",
+                systemImage: "wifi.exclamationmark",
+                description: Text(message)
+            )
+            Button("Try again") {
+                Task { await shop.search() }
+            }
+            .buttonStyle(.borderedProminent)
+        }
+    }
+
+    private var filterToolbarItem: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                isFiltering = true
+            } label: {
+                Label(
+                    shop.filter.activeCount == 0 ? "Filter" : "Filter, \(shop.filter.activeCount) active",
+                    systemImage: shop.filter.activeCount == 0
+                        ? "line.3.horizontal.decrease.circle"
+                        : "line.3.horizontal.decrease.circle.fill"
+                )
+            }
+        }
+    }
+
+    private var sortBinding: Binding<ProductSort> {
+        Binding(get: { shop.sortOrder }, set: { shop.sortOrder = $0 })
     }
 }
 

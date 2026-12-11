@@ -13,20 +13,7 @@ final class ShopStore {
         case failed(String)
     }
 
-    /// What the search screen should say about the search it is showing. `results` covers an honest
-    /// empty answer as well as a full one: no match is an answer, not a failure.
-    enum SearchState: Equatable {
-        case idle
-        case searching
-        case results
-        case failed(String)
-    }
-
     static let pageSize = 12
-
-    /// A search asks for more products than the feed does, because the size filter is applied to the
-    /// page after it arrives and a narrow size can leave a short page.
-    static let searchPageSize = 24
 
     private(set) var products: [Product]
     private(set) var collections: [StorefrontCollection]
@@ -41,12 +28,6 @@ final class ShopStore {
 
     private let client: StorefrontClient?
     private var nextCursor: String?
-
-    /// The narrowing the shopper has put on the search, and the order they asked for.
-    var filter = ProductFilter()
-    private(set) var searchResults: [Product] = []
-    private(set) var searchState: SearchState = .idle
-    private var searchCursor: String?
 
     init(
         client: StorefrontClient? = nil,
@@ -152,53 +133,57 @@ final class ShopStore {
 
     // MARK: - Search
 
-    /// Runs the current query and filter against the store. A filter on its own is a search, and so
-    /// is an empty query with no filter: that is the whole catalogue.
+    private(set) var searchResults: [Product] = []
+    private(set) var searchState: CatalogueState = .idle
+    private var searchCursor: String?
+
+    /// What the shopper has narrowed the results to, and how they want them ordered.
+    var filter = ProductFilter.none
+    var sortOrder: ProductSort = .relevance
+
+    /// Results for the current query, narrowed by the filter and ordered by the chosen sort.
+    var filteredSearchResults: [Product] {
+        sortOrder.sorted(searchResults.filter { filter.matches($0) })
+    }
+
+    var canLoadMoreSearchResults: Bool { searchCursor != nil }
+
+    /// The sizes a shopper can filter by, taken from what is actually on screen.
+    var filterableSizes: [String] {
+        let sizes = Set((searchResults + products).flatMap(\.sizes))
+        return sizes.sorted { $0.compare($1, options: .numeric) == .orderedAscending }
+    }
+
     func search() async {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let client else {
-            searchResults = Product.fixtureCatalogue
-                .filter { filter.matches($0) }
-                .filter { matchesQuery($0) }
-                .ordered(by: filter.sort)
-            searchCursor = nil
-            searchState = .results
+            searchResults = query.isEmpty
+                ? []
+                : products.filter { $0.title.localizedCaseInsensitiveContains(query) }
+            searchState = .loaded
             return
         }
 
-        searchState = .searching
+        searchState = .loading
         do {
-            let page = try await client.searchProducts(
-                text: searchText,
-                filter: filter,
-                first: Self.searchPageSize,
-                after: nil
-            )
-            // The store answers the words, the availability and the price. Size is applied here,
-            // because variant stock is not a search term the Storefront API accepts.
-            searchResults = page.products.filter { filter.matches($0) }
+            let page = try await client.products(matching: query, first: Self.pageSize, after: nil)
+            searchResults = page.products
             searchCursor = page.hasNextPage ? page.endCursor : nil
-            searchState = .results
+            searchState = .loaded
         } catch {
-            searchCursor = nil
             searchResults = []
+            searchCursor = nil
             searchState = .failed(Self.message(for: error))
         }
     }
 
-    /// The next page of the same search, appended without duplicates.
     func loadMoreSearchResults() async {
         guard let client, let cursor = searchCursor else { return }
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
-            let page = try await client.searchProducts(
-                text: searchText,
-                filter: filter,
-                first: Self.searchPageSize,
-                after: cursor
-            )
+            let page = try await client.products(matching: query, first: Self.pageSize, after: cursor)
             let known = Set(searchResults.map(\.id))
-            searchResults.append(
-                contentsOf: page.products.filter { filter.matches($0) && known.contains($0.id) == false }
-            )
+            searchResults.append(contentsOf: page.products.filter { known.contains($0.id) == false })
             searchCursor = page.hasNextPage ? page.endCursor : nil
         } catch {
             searchCursor = nil
@@ -206,26 +191,8 @@ final class ShopStore {
         }
     }
 
-    /// True when the store has another page of this search to ask for.
-    var canLoadMoreSearchResults: Bool { searchCursor != nil }
-
-    /// Clears every filter in one action and runs the search again, so the results on screen match
-    /// what the filter control says.
-    func clearFilters() async {
-        filter.clear()
-        await search()
-    }
-
-    /// Picks a collection for the search and runs it, the way the Shop tab's chips reload the feed.
-    func selectSearchCollection(_ handle: String?) async {
-        guard filter.collectionHandle != handle else { return }
-        filter.collectionHandle = handle
-        await search()
-    }
-
-    private func matchesQuery(_ product: Product) -> Bool {
-        let words = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        return words.isEmpty || product.title.localizedCaseInsensitiveContains(words)
+    func clearFilter() {
+        filter = .none
     }
 
     // MARK: - Bag
@@ -269,4 +236,3 @@ final class ShopStore {
         bag.first { $0.product.id == product.id && $0.size == size }?.quantity ?? 0
     }
 }
-
