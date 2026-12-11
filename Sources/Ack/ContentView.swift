@@ -122,10 +122,16 @@ struct ContentView: View {
 
     private var captureProduct: Binding<Product?> {
         let handle = ProcessInfo.processInfo.captureProductHandle
+        let wantsFirstProduct = ProcessInfo.processInfo.capturesFirstProduct
         return Binding(
             get: {
-                guard let handle else { return nil }
-                return shop.products.first { $0.handle == handle }
+                if let handle {
+                    return shop.products.first { $0.handle == handle }
+                }
+                // No handle given: `-captureFirstProduct` opens whatever the catalogue loaded
+                // first, so a capture does not depend on a handle the workflow had to guess.
+                guard wantsFirstProduct else { return nil }
+                return shop.products.first
             },
             set: { _ in }
         )
@@ -136,6 +142,9 @@ struct ContentView: View {
 #if DEBUG
 private extension ProcessInfo {
     /// The handle given as `-captureProduct <handle>` on the command line, if any.
+    /// True when the app was launched with `-captureFirstProduct`.
+    var capturesFirstProduct: Bool { arguments.contains("-captureFirstProduct") }
+
     var captureDepartmentHandle: String? {
         guard
             let index = arguments.firstIndex(of: "-captureDepartment"),
