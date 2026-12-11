@@ -132,9 +132,11 @@ jobs:
           xcrun simctl launch "$SIM" com.melusi.ack
           sleep 20
           xcrun simctl io "$SIM" screenshot shop.png
+          # Scaled down so the base64 copy stays small enough to read back through the API.
+          sips -Z 1200 shop.png --out shop-small.png >/dev/null
           NAME="shop-build${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"
           mkdir -p docs/screenshots
-          base64 < shop.png > "docs/screenshots/${NAME}.png.b64"
+          base64 < shop-small.png > "docs/screenshots/${NAME}.png.b64"
           printf '%s\n' "Shop tab, build ${GITHUB_RUN_NUMBER}, head ${GITHUB_SHA}, workflow run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" > "docs/screenshots/${NAME}.txt"
           git config user.name "ack build agent"
           git config user.email "ack-build-agent@users.noreply.github.com"
