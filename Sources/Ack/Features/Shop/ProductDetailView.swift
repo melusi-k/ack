@@ -1,24 +1,30 @@
 import SwiftUI
 
+/// The product page: the store's own photography, its description, a size choice that respects
+/// what the store can actually fulfil, and stock said in words.
 struct ProductDetailView: View {
     let product: Product
 
     @Environment(ShopStore.self) private var shop
-    @State private var selectedSize: String?
+    @State private var selection: ProductSelection
     @State private var addedToBag = false
 
+    init(product: Product) {
+        self.product = product
+        _selection = State(initialValue: ProductSelection(product: product))
+    }
+
     var body: some View {
+        ScrollViewReader { proxy in
+            page
+                .task { scrollForCapture(proxy) }
+        }
+    }
+
+    private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(AckTheme.surface(for: product.collection))
-                    .aspectRatio(3.0 / 4.0, contentMode: .fit)
-                    .overlay {
-                        Text(String(product.title.prefix(1)))
-                            .font(.system(size: 96, weight: .semibold, design: .rounded))
-                            .foregroundStyle(AckTheme.accent.opacity(0.5))
-                    }
-                    .accessibilityHidden(true)
+                imagery
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text(product.title)
@@ -33,29 +39,24 @@ struct ProductDetailView: View {
                                 .strikethrough()
                         }
                     }
-                    Text(product.isAvailable ? "In stock" : "Out of stock")
+                    Text(selection.stockSummary)
                         .font(.subheadline)
-                        .foregroundStyle(product.isAvailable ? Color.secondary : AckTheme.accent)
+                        .foregroundStyle(selection.isSoldOut ? AckTheme.accent : Color.secondary)
                 }
                 .padding(.horizontal)
 
-                if product.requiresSize {
+                if product.descriptionText.isEmpty == false {
+                    Text(product.descriptionText)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal)
+                }
+
+                if selection.requiresSize {
                     sizePicker
                 }
 
-                Button(action: addToBag) {
-                    Text(addedToBag ? "Added to bag" : "Add to bag")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .disabled(!product.isAvailable || (product.requiresSize && selectedSize == nil))
-                .padding(.horizontal)
-
-                Text("Product photography, descriptions and live stock arrive with the storefront integration.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal)
+                addSection
             }
             .padding(.vertical)
         }
@@ -63,23 +64,133 @@ struct ProductDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
+    /// A hook for capturing the size row on CI: launched with `-captureScrollSizes`, the page
+    /// scrolls to the size choice once it has drawn. Debug builds only, and with the argument
+    /// absent nothing moves.
+    private func scrollForCapture(_ proxy: ScrollViewProxy) {
+        #if DEBUG
+        guard ProcessInfo.processInfo.arguments.contains("-captureScrollSizes") else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            withAnimation { proxy.scrollTo("sizes", anchor: .top) }
+        }
+        #endif
+    }
+
+    /// The store's photography. While it loads, or if it never arrives, the page shows a plain
+    /// panel for the product's department rather than a stand-in photograph.
+    private var imagery: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(AckTheme.surface(for: product.collection))
+
+            if let imageURL = product.imageURL {
+                AsyncImage(url: imageURL) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image
+                            .resizable()
+                            .scaledToFit()
+                    case .failure:
+                        noImageNote
+                    case .empty:
+                        ProgressView()
+                    @unknown default:
+                        noImageNote
+                    }
+                }
+            } else {
+                noImageNote
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .aspectRatio(3.0 / 4.0, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .padding(.horizontal)
+        .accessibilityHidden(true)
+    }
+
+    private var noImageNote: some View {
+        Text("No image from the store")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+    }
+
     private var sizePicker: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             Text("Size")
                 .font(.headline)
-            Picker("Size", selection: $selectedSize) {
-                Text("Choose").tag(String?.none)
-                ForEach(product.sizes, id: \.self) { size in
-                    Text(size).tag(String?.some(size))
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 8)], spacing: 8) {
+                ForEach(selection.sizes, id: \.self) { size in
+                    sizeButton(size)
                 }
             }
-            .pickerStyle(.segmented)
+
+            if selection.unavailableSizes.isEmpty == false {
+                Text("Unavailable: \(selection.unavailableSizes.joined(separator: ", "))")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal)
+        .id("sizes")
+    }
+
+    private func sizeButton(_ size: String) -> some View {
+        let isAvailable = selection.unavailableSizes.contains(size) == false
+        let isSelected = selection.selectedSize == size
+
+        return Button {
+            selection.select(size: size)
+            addedToBag = false
+        } label: {
+            Text(size)
+                .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                .strikethrough(isAvailable == false)
+                .foregroundStyle(isAvailable ? Color.primary : Color.secondary)
+                .frame(maxWidth: .infinity, minHeight: 40)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(isSelected ? AckTheme.accent.opacity(0.15) : Color(uiColor: .secondarySystemBackground))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(isSelected ? AckTheme.accent : Color.clear, lineWidth: 1.5)
+                )
+        }
+        .buttonStyle(.plain)
+        .disabled(isAvailable == false)
+        .accessibilityLabel(isAvailable ? "Size \(size)" : "Size \(size), unavailable")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var addSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button(action: addToBag) {
+                Text(addedToBag ? "Added to bag" : "Add to bag")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(selection.canAddToBag == false)
+
+            if selection.isSoldOut {
+                Text("Every size is out of stock, so this product cannot be added to the bag.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else if selection.requiresSize, selection.selectedSize == nil {
+                Text("Choose a size to add this product to the bag.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         }
         .padding(.horizontal)
     }
 
     private func addToBag() {
-        shop.add(product, size: selectedSize ?? "One size")
+        guard selection.canAddToBag else { return }
+        shop.add(product, size: selection.selectedSize ?? "One size")
         addedToBag = true
     }
 }
