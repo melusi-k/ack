@@ -80,14 +80,24 @@ jobs:
           echo "Shop domain in the built Info.plist: $(/usr/libexec/PlistBuddy -c 'Print :ShopifyShopDomain' "$APP/Info.plist" 2>/dev/null || echo missing)"
           echo "Storefront token characters in the built Info.plist: $(/usr/libexec/PlistBuddy -c 'Print :ShopifyStorefrontToken' "$APP/Info.plist" 2>/dev/null | tr -d '\n' | wc -c | tr -d ' ')"
           xcrun simctl install "$SIM" "$APP"
-          xcrun simctl launch "$SIM" com.melusi.ack -captureProduct "${{ inputs.product_handle || env.PRODUCT_HANDLE }}"
+          HANDLE="${{ inputs.product_handle || env.PRODUCT_HANDLE }}"
+          NAME="product-3-build${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"
+          mkdir -p shots
+          xcrun simctl launch "$SIM" com.melusi.ack -captureProduct "$HANDLE"
           sleep 25
           xcrun simctl io "$SIM" screenshot product.png
           sips -Z 1200 product.png --out product-small.png >/dev/null
-          NAME="product-3-build${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"
-          mkdir -p shots
           base64 < product-small.png > "shots/${NAME}.png.b64"
-          printf '%s\n' "Product page for ${{ inputs.product_handle || env.PRODUCT_HANDLE }}, build ${GITHUB_RUN_NUMBER}, head ${GITHUB_SHA}, workflow run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" > "shots/${NAME}.txt"
+          printf '%s\n' "Product page top for $HANDLE, build ${GITHUB_RUN_NUMBER}, head ${GITHUB_SHA}, workflow run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" > "shots/${NAME}.txt"
+          # The size row sits below the fold, so a second launch scrolls the page to it.
+          xcrun simctl terminate "$SIM" com.melusi.ack || true
+          sleep 2
+          xcrun simctl launch "$SIM" com.melusi.ack -captureProduct "$HANDLE" -captureScrollSizes
+          sleep 30
+          xcrun simctl io "$SIM" screenshot product-sizes.png
+          sips -Z 1200 product-sizes.png --out product-sizes-small.png >/dev/null
+          base64 < product-sizes-small.png > "shots/${NAME}-sizes.png.b64"
+          printf '%s\n' "Product page size row for $HANDLE, build ${GITHUB_RUN_NUMBER}, head ${GITHUB_SHA}, workflow run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" > "shots/${NAME}-sizes.txt"
           cd shots
           git init -q
           git config user.name "ack build agent"
