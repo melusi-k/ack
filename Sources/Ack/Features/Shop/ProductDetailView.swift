@@ -15,6 +15,13 @@ struct ProductDetailView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            page
+                .task { scrollForCapture(proxy) }
+        }
+    }
+
+    private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 imagery
@@ -55,6 +62,19 @@ struct ProductDetailView: View {
         }
         .navigationTitle(product.title)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// A hook for capturing the size row on CI: launched with `-captureScrollSizes`, the page
+    /// scrolls to the size choice once it has drawn. Debug builds only, and with the argument
+    /// absent nothing moves.
+    private func scrollForCapture(_ proxy: ScrollViewProxy) {
+        #if DEBUG
+        guard ProcessInfo.processInfo.arguments.contains("-captureScrollSizes") else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            withAnimation { proxy.scrollTo("sizes", anchor: .top) }
+        }
+        #endif
     }
 
     /// The store's photography. While it loads, or if it never arrives, the page shows a plain
@@ -114,6 +134,7 @@ struct ProductDetailView: View {
             }
         }
         .padding(.horizontal)
+        .id("sizes")
     }
 
     private func sizeButton(_ size: String) -> some View {
