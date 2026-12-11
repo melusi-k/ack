@@ -63,7 +63,7 @@ struct StorefrontDecodingTests {
     }
 
     @Test func decodesAProductPageFromACollectionPayload() throws {
-        let page = try ShopifyStorefrontClient.decodeProductPage(pagePayload(), collection: .womenswear)
+        let page = try ShopifyStorefrontClient.decodeProductPage(pagePayload(), queriedHandle: "womenswear")
 
         #expect(page.products.count == 1)
         let product = try #require(page.products.first)
@@ -80,7 +80,7 @@ struct StorefrontDecodingTests {
     }
 
     @Test func decodesVariantStockFromTheSamePayload() throws {
-        let page = try ShopifyStorefrontClient.decodeProductPage(pagePayload(), collection: .womenswear)
+        let page = try ShopifyStorefrontClient.decodeProductPage(pagePayload(), queriedHandle: "womenswear")
         let product = try #require(page.products.first)
 
         #expect(product.variants.count == 3)
@@ -96,7 +96,7 @@ struct StorefrontDecodingTests {
         { "data": { "products": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] } } }
         """
 
-        let page = try ShopifyStorefrontClient.decodeProductPage(Data(json.utf8), collection: .other)
+        let page = try ShopifyStorefrontClient.decodeProductPage(Data(json.utf8), queriedHandle: nil)
 
         #expect(page.products.isEmpty)
         #expect(page.hasNextPage == false)
@@ -104,7 +104,7 @@ struct StorefrontDecodingTests {
     }
 
     @Test func dropsAProductPricedInAnotherCurrency() throws {
-        let page = try ShopifyStorefrontClient.decodeProductPage(pagePayload(currency: "USD"), collection: .womenswear)
+        let page = try ShopifyStorefrontClient.decodeProductPage(pagePayload(currency: "USD"), queriedHandle: "womenswear")
 
         #expect(page.products.isEmpty)
     }
@@ -112,23 +112,68 @@ struct StorefrontDecodingTests {
     @Test func dropsAProductWhoseAmountDoesNotParse() throws {
         let page = try ShopifyStorefrontClient.decodeProductPage(
             pagePayload(amount: "price on request"),
-            collection: .womenswear
+            queriedHandle: "womenswear"
         )
 
         #expect(page.products.isEmpty)
     }
 
-    @Test func missingCollectionIsAnEmptyPageRatherThanAFailure() throws {
+    @Test func aCollectionTheStoreDoesNotReturnIsReportedAsMissing() throws {
         let json = #"{"data":{"collection":null,"products":null}}"#
 
-        let page = try ShopifyStorefrontClient.decodeProductPage(Data(json.utf8), collection: .homeware)
+        let page = try ShopifyStorefrontClient.decodeProductPage(Data(json.utf8), queriedHandle: "beauty")
 
         #expect(page.products.isEmpty)
+        #expect(page.collectionMissing)
+    }
+
+    @Test func anEmptyCollectionIsNotReportedAsMissing() throws {
+        let json = #"{"data":{"collection":{"products":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[]}}}}"#
+
+        let page = try ShopifyStorefrontClient.decodeProductPage(Data(json.utf8), queriedHandle: "beauty")
+
+        #expect(page.products.isEmpty)
+        #expect(page.collectionMissing == false)
+    }
+
+    @Test func aProductCarriesEveryCollectionHandleTheStoreSentForIt() throws {
+        let json = """
+        {
+          "data": {
+            "collection": {
+              "products": {
+                "pageInfo": { "hasNextPage": false, "endCursor": null },
+                "nodes": [
+                  {
+                    "id": "gid://shopify/Product/9",
+                    "handle": "baby-jelly-500ml",
+                    "title": "Baby Jelly 500ml",
+                    "description": null,
+                    "availableForSale": true,
+                    "featuredImage": null,
+                    "priceRange": { "minVariantPrice": { "amount": "74.95", "currencyCode": "ZAR" } },
+                    "collections": { "nodes": [{ "handle": "beauty" }, { "handle": "beauty-baby-kids" }] },
+                    "options": [],
+                    "variants": { "nodes": [] }
+                  }
+                ]
+              }
+            }
+          }
+        }
+        """
+
+        let page = try ShopifyStorefrontClient.decodeProductPage(Data(json.utf8), queriedHandle: "beauty")
+        let product = try #require(page.products.first)
+
+        #expect(product.collectionHandles == ["beauty", "beauty-baby-kids"])
+        #expect(product.collection == .other)
+        #expect(page.collectionMissing == false)
     }
 
     @Test func malformedPayloadReportsADecodingError() {
         #expect(throws: StorefrontError.decoding) {
-            try ShopifyStorefrontClient.decodeProductPage(Data("not json".utf8), collection: .kids)
+            try ShopifyStorefrontClient.decodeProductPage(Data("not json".utf8), queriedHandle: "kids")
         }
     }
 

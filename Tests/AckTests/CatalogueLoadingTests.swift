@@ -13,6 +13,21 @@ private struct FailingStorefrontClient: StorefrontClient {
     }
 }
 
+/// A store that answers the shop-wide query but has no such collection in the channel this app
+/// reads. The store having the collection and this app being able to see it are different facts.
+private struct CollectionMissingStorefrontClient: StorefrontClient {
+    func collections(first: Int) async throws -> [StorefrontCollection] {
+        [StorefrontCollection(id: "gid://shopify/Collection/1", handle: "beauty", title: "Beauty")]
+    }
+
+    func products(inCollection handle: String?, first: Int, after: String?) async throws -> ProductPage {
+        guard let handle else {
+            return ProductPage(products: Product.fixtureCatalogue, hasNextPage: false, endCursor: nil)
+        }
+        return ProductPage.missing(collection: handle)
+    }
+}
+
 @MainActor
 struct CatalogueLoadingTests {
     @Test func loadingTheCatalogueFillsTheGrid() async {
@@ -77,5 +92,43 @@ struct CatalogueLoadingTests {
 
         #expect(store.catalogueState == .loaded)
         #expect(store.products.count == Product.fixtureCatalogue.count)
+    }
+
+    /// The case the suite never covered: a store handle that is not one of the app's department
+    /// names. "beauty" is a real collection on the live shop and the app used to empty the grid for
+    /// it, because it compared the handle to a department raw value.
+    @Test func aStoreHandleThatIsNotADepartmentStillListsItsProducts() async {
+        let beautyProduct = Product(
+            id: "gid://shopify/Product/9",
+            handle: "baby-jelly-500ml",
+            title: "Baby Jelly 500ml",
+            collection: .other,
+            collectionHandles: ["beauty", "beauty-baby-kids"],
+            price: 74.95
+        )
+        let client = FixtureStorefrontClient(
+            catalogue: [beautyProduct],
+            collections: [StorefrontCollection(id: "gid://shopify/Collection/1", handle: "beauty", title: "Beauty")]
+        )
+        let store = ShopStore(client: client)
+
+        await store.loadCatalogue()
+        await store.selectCollection("beauty")
+
+        #expect(store.selectedCollectionHandle == "beauty")
+        #expect(store.catalogueState == .loaded)
+        #expect(store.products.count == 1)
+        #expect(store.visibleProducts.map(\.handle) == ["baby-jelly-500ml"])
+    }
+
+    /// A collection the store does not return for this channel must not read as an empty shelf.
+    @Test func aCollectionMissingFromTheChannelSaysSoRatherThanShowingNothing() async {
+        let store = ShopStore(client: CollectionMissingStorefrontClient())
+
+        await store.loadCatalogue()
+        await store.selectCollection("beauty")
+
+        #expect(store.catalogueState == .collectionUnavailable)
+        #expect(store.products.isEmpty)
     }
 }
