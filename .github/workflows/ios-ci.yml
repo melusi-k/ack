@@ -48,6 +48,12 @@ jobs:
           xcodebuild -version
           xcodebuild -showsdks
 
+      - name: Write the store connection for this build
+        env:
+          SHOPIFY_SHOP_DOMAIN: ${{ vars.SHOPIFY_SHOP_DOMAIN }}
+          SHOPIFY_STOREFRONT_TOKEN: ${{ secrets.SHOPIFY_STOREFRONT_TOKEN }}
+        run: bash scripts/generate-storefront-config.sh
+
       - name: Generate Xcode project
         run: xcodegen generate
 
@@ -114,6 +120,12 @@ jobs:
         run: |
           xcodebuild -version
           xcodebuild -showsdks
+
+      - name: Write the store connection for this build
+        env:
+          SHOPIFY_SHOP_DOMAIN: ${{ vars.SHOPIFY_SHOP_DOMAIN }}
+          SHOPIFY_STOREFRONT_TOKEN: ${{ secrets.SHOPIFY_STOREFRONT_TOKEN }}
+        run: bash scripts/generate-storefront-config.sh
 
       - name: Generate Xcode project
         run: xcodegen generate
@@ -252,6 +264,12 @@ jobs:
           fi
           echo "marketing_version=$FULL_VERSION" >> "$GITHUB_OUTPUT"
           echo "build_number=$RUN_NUMBER" >> "$GITHUB_OUTPUT"
+
+      - name: Write the store connection for this build
+        env:
+          SHOPIFY_SHOP_DOMAIN: ${{ vars.SHOPIFY_SHOP_DOMAIN }}
+          SHOPIFY_STOREFRONT_TOKEN: ${{ secrets.SHOPIFY_STOREFRONT_TOKEN }}
+        run: bash scripts/generate-storefront-config.sh
 
       - name: Generate Xcode project
         run: xcodegen generate
