@@ -14,7 +14,7 @@ enum StorefrontQueries {
       availableForSale
       featuredImage { url }
       priceRange { minVariantPrice { amount currencyCode } }
-      collections(first: 1) { nodes { handle } }
+      collections(first: 10) { nodes { handle } }
       options { name values }
       variants(first: 100) {
         nodes {
@@ -174,7 +174,11 @@ struct ProductPageResponse: Decodable {
 extension Product {
     /// Builds a product from a Storefront node. Returns nil when the price is unreadable or the store
     /// answers in a currency the app cannot present, rather than showing a wrong amount.
-    init?(storefront node: ProductPageResponse.Node, collection fallback: ProductCollection) {
+    ///
+    /// `collectionHandle` is the handle that was asked for, if any. It is added to the product's own
+    /// handles when the store did not list it, because a product that came back from a collection
+    /// query is in that collection.
+    init?(storefront node: ProductPageResponse.Node, collectionHandle queriedHandle: String?) {
         let money = node.priceRange.minVariantPrice
         guard
             money.currencyCode == "ZAR",
@@ -183,8 +187,14 @@ extension Product {
             return nil
         }
 
-        let resolvedCollection = node.collections?.nodes.first
-            .map { ProductCollection(storefrontHandle: $0.handle) } ?? fallback
+        var handles = node.collections?.nodes.map(\.handle) ?? []
+        if let queriedHandle, handles.contains(queriedHandle) == false {
+            handles.append(queriedHandle)
+        }
+
+        // The department is only a colour; the store's own handles above decide what it belongs to.
+        let resolvedCollection = handles.first
+            .map { ProductCollection(storefrontHandle: $0) } ?? .other
 
         let sizes = node.options
             .first { $0.name.caseInsensitiveCompare("Size") == .orderedSame }?
@@ -206,6 +216,7 @@ extension Product {
             handle: node.handle,
             title: node.title,
             collection: resolvedCollection,
+            collectionHandles: handles,
             price: price,
             sizes: sizes,
             isAvailable: node.availableForSale,
@@ -219,10 +230,9 @@ extension Product {
 extension ProductCollection {
     /// Maps a collection handle from the store onto the department the app themes.
     ///
-    /// The store's own handles are the source of truth for navigation: Ackermans files products
-    /// under women, kids, sale, beauty, teens and so on. This only decides which colour a tile gets,
-    /// so an unrecognised department is a neutral tile rather than a wrong one. "women" is checked
-    /// before "men" because it contains it.
+    /// This decides a tile colour and nothing else. The store's own handle stays the product's
+    /// identity (`Product.collectionHandles`), so a collection the app has never heard of still
+    /// lists its products. "women" is checked before "men" because it contains it.
     init(storefrontHandle handle: String) {
         let normalised = handle.lowercased()
         if normalised.contains("women") {
