@@ -18,7 +18,7 @@ on:
 env:
   # The product this capture opens: one with sizes, some of them out of stock, so the page shows
   # both the size rule and the stock wording.
-  PRODUCT_HANDLE: 3-pack-mini-brief-spider-man-sku-204804
+  PRODUCT_HANDLE: ripped-denim-jeans-light-blue-sku-200964
 
 permissions:
   contents: write
