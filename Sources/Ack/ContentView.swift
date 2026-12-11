@@ -32,6 +32,16 @@ struct ContentView: View {
         #endif
     }
 
+    /// The home screen's blocks. The capture that ships with the app answers today; swapping in
+    /// `MetaobjectHomeContentSource` is the one-line change when the shop publishes the definition.
+    private static let homeContent: any HomeContentSource = { () -> any HomeContentSource in
+        do {
+            return try CapturedHomeContentSource.bundled()
+        } catch {
+            return MissingHomeContentSource()
+        }
+    }()
+
     #if DEBUG
     /// A hook for capturing a screen on CI: launched with `-captureProduct <handle>`, the app opens
     /// that product's page as soon as the catalogue holds it. Debug builds only, and with the
@@ -61,16 +71,6 @@ private extension ProcessInfo {
         }
         return arguments[arguments.index(after: index)]
     }
-
-    /// The home screen's blocks. The capture that ships with the app answers today; swapping in
-    /// `MetaobjectHomeContentSource` is the one-line change when the shop publishes the definition.
-    private static let homeContent: any HomeContentSource = { () -> any HomeContentSource in
-        do {
-            return try CapturedHomeContentSource.bundled()
-        } catch {
-            return MissingHomeContentSource()
-        }
-    }()
 }
 #endif
 
