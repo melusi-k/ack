@@ -39,4 +39,3 @@ The Storefront API needs a shop domain and a public Storefront access token. Nei
 ## Releases
 
 Every green run of the iOS CI workflow packages an unsigned IPA for Sideloadly as a workflow artifact. A GitHub release is cut only by manually dispatching the workflow on `main` with a release version; that is the owner's sign-off step.
-

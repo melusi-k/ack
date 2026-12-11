@@ -8,4 +8,3 @@
 | [Repository rules](../AGENTS.md) | Engineering, concurrency, accessibility and delivery rules for this repo. |
 
 Product decisions that change scope are recorded against the PRD they amend. CI behaviour lives in `.github/workflows/`; the review rules that CI enforces are in `scripts/check-review-rules.sh` with their baseline beside it.
-
