@@ -136,33 +136,50 @@ struct ShopView: View {
         await shop.loadCatalogue()
     }
 
-    /// The size a capture should narrow by: the one it asked for when the department stocks it,
-    /// otherwise the rarest size on screen. Rare rather than common on purpose: a capture of a
-    /// narrowing has to show a shorter grid than the plain one, and a size half the department offers
-    /// would photograph the same number of products. A size only counts when a variant of it has stock
-    /// left, so the capture cannot narrow by a size the department only lists.
+    /// The size a capture should narrow by: the one it asked for when the grid offers it, otherwise
+    /// the size most of the products offer, so the narrowed grid has something in it. A size with
+    /// stock behind it comes first, because the shop can answer it; a grid that carries no variant
+    /// availability still lists its sizes, and those are the only ones the screen has to go on.
     static func captureSize(_ requested: String, from products: [Product]) -> String? {
-        var counts: [String: Int] = [:]
-        for product in products {
-            for size in Set(product.variants.filter(\.isAvailable).compactMap(\.size)) {
-                counts[size, default: 0] += 1
-            }
+        var counts = sizeCounts(products, onlyStocked: true)
+        if counts.isEmpty {
+            counts = sizeCounts(products, onlyStocked: false)
         }
         if counts[requested] != nil { return requested }
-        // The rarest size, and between equals the one that sorts first, so the same catalogue always
-        // photographs the same way.
         var chosen: (size: String, count: Int)?
         for (size, count) in counts {
             guard let current = chosen else {
                 chosen = (size, count)
                 continue
             }
-            if count < current.count || (count == current.count && size < current.size) {
+            // The commonest size wins; between equals the one that sorts first, so the same catalogue
+            // always photographs the same way.
+            if count > current.count || (count == current.count && size < current.size) {
                 chosen = (size, count)
             }
         }
         return chosen?.size
     }
+
+    /// How many products offer each size, counting a size once per product.
+    private static func sizeCounts(_ products: [Product], onlyStocked: Bool) -> [String: Int] {
+        var counts: [String: Int] = [:]
+        for product in products {
+            var sizes: Set<String> = []
+            for variant in product.variants {
+                if onlyStocked, variant.isAvailable == false { continue }
+                if let size = variant.size { sizes.insert(size) }
+            }
+            if onlyStocked == false, sizes.isEmpty {
+                sizes = Set(product.sizes)
+            }
+            for size in sizes {
+                counts[size, default: 0] += 1
+            }
+        }
+        return counts
+    }
+
     #endif
 
     @ViewBuilder
