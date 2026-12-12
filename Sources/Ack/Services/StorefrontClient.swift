@@ -160,6 +160,13 @@ struct ShopifyStorefrontClient: StorefrontClient {
                 throw StorefrontError.graphQL(failure)
             }
             return data
+        } catch is CancellationError {
+            // The caller went away: a row scrolled out of the lazy stack, a search replaced by a
+            // newer one. That is not the shop refusing, and reporting it as a transport failure
+            // tells the shopper something untrue about the store.
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
         } catch let error as StorefrontError {
             throw error
         } catch {
