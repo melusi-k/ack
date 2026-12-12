@@ -1,24 +1,26 @@
 import SwiftUI
 
-/// The top of the home screen: the store's wordmark, the controls its header carries, and its
-/// department menu.
+/// The top of the home screen: the store's wordmark, the way into the shop menu, and the search
+/// field.
 ///
-/// The shapes are the site's. The leading control opens the shop drawer, which is the one thing the
-/// header does beyond naming the shop; Search, Bag and Account are tab destinations and are not
-/// repeated here.
+/// The reference app also greets the shopper by name and carries a notification bell. Both come
+/// from the customer's account, which this phase does not have, so neither is drawn: the header
+/// does not invent a name and does not show a bell that opens nothing.
 ///
-/// The department menu comes from `ShopNavigation`, the site's own nav with the store's collection
-/// handles, and it is the only department list in the app: there is no second list to fall out of
-/// step with it. Each department opens the catalogue on that department's collection.
+/// The search field is a button, not a text field. The Search tab owns the typing, so the app has
+/// one search box rather than two that can disagree, and tapping the field takes the shopper there.
 struct HomeHeaderView: View {
     @Environment(ShopNavigationModel.self) private var navigation
-    var departments: [ShopDepartment] = ShopNavigation.departments
+
+    /// Called when the shopper taps the search field.
+    var openSearch: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 12) {
             HStack(spacing: 12) {
-                // The drawer opens the shop's departments and shops. Search, Bag and Account are
-                // tab destinations, so the header does not repeat them as icons that do nothing.
+                // The reference's header has no menu button. The app's curated shops and its
+                // department drawer live behind this one, so it stays until the Shop tab carries
+                // them, rather than losing the route to those screens.
                 Button {
                     navigation.isDrawerPresented = true
                 } label: {
@@ -34,46 +36,42 @@ struct HomeHeaderView: View {
                 Image("BrandLogo")
                     .resizable()
                     .scaledToFit()
-                    .frame(height: 22)
+                    .frame(height: 24)
                     .accessibilityLabel("Ackermans")
 
                 Spacer(minLength: 12)
             }
-            .font(.system(size: 18, weight: .regular))
-            .foregroundStyle(BrandTokens.ColorRole.textPrimary)
             .padding(.horizontal)
 
-            if departments.isEmpty == false {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 18) {
-                        ForEach(departments) { department in
-                            NavigationLink(value: ShopRoute.catalogue(handle: department.handle)) {
-                                Text(department.title)
-                                    .font(BrandTokens.Typography.label)
-                                    .foregroundStyle(BrandTokens.ColorRole.textPrimary)
-                                    .lineLimit(1)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal)
+            Button(action: openSearch) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 15))
+                    Text("Search")
+                        .font(BrandTokens.Typography.body)
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(BrandTokens.ColorRole.textSecondary)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(BrandTokens.ColorRole.field)
+                .clipShape(RoundedRectangle(cornerRadius: BrandTokens.Radius.pill))
+                .overlay {
+                    RoundedRectangle(cornerRadius: BrandTokens.Radius.pill)
+                        .stroke(BrandTokens.ColorRole.border, lineWidth: 1)
                 }
             }
+            .buttonStyle(.plain)
+            .padding(.horizontal)
+            .accessibilityLabel("Search the shop")
         }
         .padding(.top, 8)
         .padding(.bottom, 10)
         .background(BrandTokens.ColorRole.surface)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(BrandTokens.ColorRole.border)
-                .frame(height: 1)
-        }
     }
 }
 
 #Preview {
-    NavigationStack {
-        HomeHeaderView()
-            .environment(ShopNavigationModel())
-    }
+    HomeHeaderView()
+        .environment(ShopNavigationModel())
 }

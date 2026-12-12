@@ -33,7 +33,7 @@ struct ContentView: View {
         TabView(selection: $selectedTab) {
             Tab("Shop", systemImage: "square.grid.2x2.fill", value: ShopTab.shop) {
                 NavigationStack(path: Bindable(navigation).path) {
-                    HomeFeedView(source: Self.homeContent, client: client)
+                    HomeFeedView(source: Self.homeContent, client: client, openSearch: { selectedTab = .search })
                         .navigationDestination(for: ShopRoute.self) { route in
                             switch route {
                             case .catalogue(let handle):
