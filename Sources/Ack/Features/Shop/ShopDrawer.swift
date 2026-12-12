@@ -17,27 +17,37 @@ struct ShopDrawer: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                if let department = openDepartment {
-                    subcategories(of: department)
-                } else {
-                    departments
-                    shops
+            ScrollViewReader { proxy in
+                List {
+                    if let department = openDepartment {
+                        subcategories(of: department)
+                    } else {
+                        departments
+                        shops
+                    }
                 }
-            }
-            .listStyle(.plain)
-            #if DEBUG
-            // The capture workflow cannot scroll, and the five curated shops sit below the nine
-            // departments. A second shot starts the list at its end so both are photographed.
-            .defaultScrollAnchor(
-                ProcessInfo.processInfo.arguments.contains("-captureDrawerBottom") ? .bottom : .top
-            )
-            #endif
-            .navigationTitle(openDepartment?.title ?? "Shop")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                .listStyle(.plain)
+                #if DEBUG
+                // The capture workflow cannot scroll, and the five curated shops sit below the nine
+                // departments. A second shot starts the list at its last shop so both are
+                // photographed.
+                .task {
+                    guard
+                        ProcessInfo.processInfo.arguments.contains("-captureDrawerBottom"),
+                        let last = ShopNavigation.shops.last
+                    else {
+                        return
+                    }
+                    try? await Task.sleep(for: .seconds(2))
+                    proxy.scrollTo(last.id, anchor: .bottom)
+                }
+                #endif
+                .navigationTitle(openDepartment?.title ?? "Shop")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") { dismiss() }
+                    }
                 }
             }
         }
