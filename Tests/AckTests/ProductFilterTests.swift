@@ -38,8 +38,8 @@ struct ProductFilterTests {
         title: "Chino shorts",
         collection: .menswear,
         price: 249.99,
-        isAvailable: false,
         sizes: ["32"],
+        isAvailable: false,
         variants: [ProductVariant(id: "3-32", size: "32", isAvailable: false, quantityAvailable: 0)]
     )
 
