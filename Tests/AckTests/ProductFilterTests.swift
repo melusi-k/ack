@@ -215,7 +215,7 @@ struct ProductFilterTests {
         }
         """
 
-        let page = try ShopifyStorefrontClient.decodeProductPage(Data(json.utf8), collection: .other)
+        let page = try ShopifyStorefrontClient.decodeProductPage(Data(json.utf8), queriedHandle: nil)
 
         #expect(page.products.count == 1)
         #expect(page.products.first?.title == "Toughies Pre Girls Shoes Black")
