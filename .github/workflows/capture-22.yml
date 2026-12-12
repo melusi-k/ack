@@ -107,10 +107,10 @@ jobs:
           # A size search as a shopper sees it: the words, a size chosen, and the results the store
           # returned for it, with the debug note saying how far the search read.
           shoot "kids" 45 -captureTab shop -captureDepartment kids
-          shoot "kids-size" 45 -captureTab shop -captureDepartment kids -captureCatalogueSize M
+          shoot "kids-size" 45 -captureTab shop -captureDepartment kids -captureCatalogueFilter
 
           xcrun simctl ui "$SIM" appearance dark
-          shoot "kids-size-dark" 45 -captureTab shop -captureDepartment kids -captureCatalogueSize M
+          shoot "kids-size-dark" 45 -captureTab shop -captureDepartment kids -captureCatalogueFilter
           xcrun simctl ui "$SIM" appearance light
 
           cd shots
