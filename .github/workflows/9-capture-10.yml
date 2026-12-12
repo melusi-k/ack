@@ -1,3 +1,4 @@
+# Re-pushed after the image field helper fix so this run builds the fixed app.
 name: Capture hero on a phone
 
 # Screenshots of the Financial Services hero as a phone draws it: the store's phone artwork
