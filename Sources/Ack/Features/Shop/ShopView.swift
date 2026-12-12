@@ -92,10 +92,17 @@ struct ShopView: View {
 
             LazyVGrid(columns: columns, spacing: 20) {
                 ForEach(shop.visibleProducts) { product in
-                    NavigationLink(value: ShopRoute.product(product)) {
-                        ProductCard(product: product)
+                    // The heart sits beside the link, not inside it: saving a product must not also
+                    // open the product page.
+                    ZStack(alignment: .topTrailing) {
+                        NavigationLink(value: ShopRoute.product(product)) {
+                            ProductCard(product: product)
+                        }
+                        .buttonStyle(.plain)
+
+                        SaveHeartButton(product: product)
+                            .padding(8)
                     }
-                    .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal)
