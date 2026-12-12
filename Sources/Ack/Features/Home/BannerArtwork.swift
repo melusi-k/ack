@@ -50,6 +50,10 @@ struct BannerImage: View {
                     .aspectRatio(contentMode: .fit)
                     .frame(maxWidth: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: BrandTokens.Radius.large))
+            } else {
+                // A real, empty view rather than nothing at all: a Group with no content has no view
+                // to hang the load task on, so the artwork would never be fetched.
+                Color.clear.frame(height: 0)
             }
         }
         .task(id: url) { await load() }
