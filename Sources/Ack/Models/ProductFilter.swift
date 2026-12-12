@@ -123,6 +123,16 @@ struct ProductFilter: Equatable, Sendable {
         return size
     }
 
+    /// True when this search belongs on the shop's own search connection rather than the products
+    /// connection. The search query is the one the size filter needs, and it is the one the shop's
+    /// storefront uses, so every shop-wide search with words goes there: a product must not change
+    /// depending on which filter is on. A search inside a collection is scoped by the collection and
+    /// keeps its own connection, and the search query requires words, so a filter on its own stays on
+    /// the products connection.
+    func usesShopSearch(text: String) -> Bool {
+        collectionHandle == nil && storefrontQuery(text: text).isEmpty == false
+    }
+
     /// True when the shop, rather than the app, can answer the size: one size chosen, words to search
     /// with, and no collection chosen. The store's `search` query is the only product connection that
     /// takes `productFilters`, and it requires a query string, so the words are not optional here.

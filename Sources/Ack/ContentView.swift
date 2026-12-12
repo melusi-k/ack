@@ -103,6 +103,7 @@ struct ContentView: View {
             BagView()
         }
         .task { await openTabForCapture() }
+        .task { await runSubsetCheckForCapture() }
         .task { await seedBagForCapture() }
         .task { await seedSearchTextForCapture() }
         .task { await openDrawerForCapture() }
@@ -216,6 +217,22 @@ struct ContentView: View {
         default:
             break
         }
+    }
+
+    /// A hook for capturing the live comparison between a plain search and a size search:
+    /// launched with `-captureSubsetCheck <words>:<size>`, the app runs both against the shop and
+    /// writes the counts and the overlap into the note under the results. Debug builds only.
+    private func runSubsetCheckForCapture() async {
+        guard
+            let index = ProcessInfo.processInfo.arguments.firstIndex(of: "-captureSubsetCheck"),
+            ProcessInfo.processInfo.arguments.index(after: index) < ProcessInfo.processInfo.arguments.endIndex
+        else {
+            return
+        }
+        let argument = ProcessInfo.processInfo.arguments[ProcessInfo.processInfo.arguments.index(after: index)]
+        let parts = argument.split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { return }
+        await shop.runSubsetCheckForCapture(words: parts[0], size: parts[1])
     }
 
     /// A hook for capturing what a leftover search does to the catalogue: launched with
