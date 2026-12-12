@@ -1,0 +1,38 @@
+name: Materialize home block payload
+
+# One-off helper: unpacks payload17.tar.gz over the tree, removes itself, and pushes. Deleted by the
+# push it makes, so it never runs again.
+
+on:
+  push:
+    branches:
+      - m/10-hero-mobile
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  materialize:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Unpack the payload over the tree
+        run: |
+          set -euo pipefail
+          tar -xzf .github/workflows/payload17.tar.gz
+          rm .github/workflows/payload17.tar.gz .github/workflows/materialize17.yml
+          git status --porcelain
+
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name "ack build agent"
+          git config user.email "ack-build-agent@users.noreply.github.com"
+          git add -A
+          git commit -m "Home blocks: a second picture for phones, chosen by width"
+          git push origin HEAD:m/10-hero-mobile
