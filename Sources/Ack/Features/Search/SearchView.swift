@@ -14,7 +14,7 @@ struct SearchView: View {
                 .navigationDestination(for: Product.self) { product in
                     ProductDetailView(product: product)
                 }
-                .searchable(text: $shop.searchText, prompt: "Search the shop")
+                .searchable(text: $bindableShop.searchText, prompt: "Search the shop")
                 .onSubmit(of: .search) {
                     Task { await shop.search() }
                 }
