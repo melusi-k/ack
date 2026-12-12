@@ -30,6 +30,11 @@ struct HomeBlock: Identifiable, Hashable, Sendable, Codable {
     let kind: Kind
     let heading: String
     let imageURL: URL?
+    /// The artwork the store shows on a phone, when it has one. The home page's Financial Services
+    /// hero ships a 1600 by 86 strip for desktop and a 768 by 138 banner for phones, chosen in the
+    /// page by two images with responsive visibility classes rather than by a `<picture>` element.
+    /// Nil means the block has one image for every width.
+    let mobileImageURL: URL?
     let linkURL: URL?
     /// For a carousel, the collection the products are read from.
     let collectionHandle: String?
@@ -44,6 +49,7 @@ struct HomeBlock: Identifiable, Hashable, Sendable, Codable {
         kind: Kind,
         heading: String,
         imageURL: URL? = nil,
+        mobileImageURL: URL? = nil,
         linkURL: URL? = nil,
         collectionHandle: String? = nil,
         tiles: [HomeTile] = [],
@@ -53,6 +59,7 @@ struct HomeBlock: Identifiable, Hashable, Sendable, Codable {
         self.kind = kind
         self.heading = heading
         self.imageURL = imageURL
+        self.mobileImageURL = mobileImageURL
         self.linkURL = linkURL
         self.collectionHandle = collectionHandle
         self.tiles = tiles
@@ -67,6 +74,7 @@ struct HomeBlock: Identifiable, Hashable, Sendable, Codable {
         kind = try container.decode(Kind.self, forKey: .kind)
         heading = try container.decode(String.self, forKey: .heading)
         imageURL = try container.decodeIfPresent(URL.self, forKey: .imageURL)
+        mobileImageURL = try container.decodeIfPresent(URL.self, forKey: .mobileImageURL)
         linkURL = try container.decodeIfPresent(URL.self, forKey: .linkURL)
         collectionHandle = try container.decodeIfPresent(String.self, forKey: .collectionHandle)
         tiles = try container.decodeIfPresent([HomeTile].self, forKey: .tiles) ?? []

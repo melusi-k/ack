@@ -25,9 +25,10 @@ enum StorefrontVariable: Encodable, Sendable, Equatable {
 ///
 /// Needs the `unauthenticated_read_metaobjects` scope on the Storefront access token, and the
 /// definition the owner creates with these fields: `kind` (choice: hero, promo, carousel,
-/// category strip), `heading` (text), `image` (file), `link` (url), `position` (integer),
-/// `active` (boolean). An entry that is inactive, or has no kind or no heading, is skipped
-/// rather than drawn half-empty.
+/// category strip), `heading` (text), `image` (file), `mobile_image` (file, optional - the artwork a
+/// phone gets, for a block whose desktop artwork is a wide strip), `link` (url), `position`
+/// (integer), `active` (boolean). An entry that is inactive, or has no kind or no heading, is
+/// skipped rather than drawn half-empty.
 struct MetaobjectHomeContentSource: HomeContentSource {
     static let definitionType = "home_block"
 
@@ -94,13 +95,8 @@ struct MetaobjectHomeContentSource: HomeContentSource {
                 let heading = (fields["heading"]?.value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 guard heading.isEmpty == false else { return nil }
 
-                let imageURL = fields["image"].flatMap { field -> URL? in
-                    if let url = field.reference?.image?.url, let parsed = URL(string: url) {
-                        return parsed
-                    }
-                    guard let value = field.value, value.hasPrefix("http") else { return nil }
-                    return URL(string: value)
-                }
+                let imageURL = fields["image"].flatMap(Self.url(of:))
+                let mobileImageURL = fields["mobile_image"].flatMap(Self.url(of:))
                 let linkURL = fields["link"]?.value.flatMap { URL(string: $0) }
                 let position = fields["position"]?.value.flatMap { Int($0) } ?? 0
 
@@ -108,6 +104,7 @@ struct MetaobjectHomeContentSource: HomeContentSource {
                     kind: kind,
                     heading: heading,
                     imageURL: imageURL,
+                    mobileImageURL: mobileImageURL,
                     linkURL: linkURL,
                     collectionHandle: linkURL.flatMap(Self.collectionHandle(in:)),
                     tiles: [],
@@ -115,6 +112,16 @@ struct MetaobjectHomeContentSource: HomeContentSource {
                 )
             }
             .sorted { $0.position < $1.position }
+    }
+
+    /// The artwork behind an image field: a MediaImage reference when the shop uses one, or a plain
+    /// URL typed into the field.
+    static func url(of field: Field) -> URL? {
+        if let url = field.reference?.image?.url, let parsed = URL(string: url) {
+            return parsed
+        }
+        guard let value = field.value, value.hasPrefix("http") else { return nil }
+        return URL(string: value)
     }
 
     /// `/collections/new-arrivals` names a collection the carousel can read products from.
