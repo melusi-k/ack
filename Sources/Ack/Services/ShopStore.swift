@@ -58,11 +58,20 @@ final class ShopStore {
         var note = lastCatalogueNote
         if catalogueFilter.isClear == false {
             note += ", narrowing: \(catalogueFilter.captureDescription)"
+            if let catalogueUnfilteredCount {
+                note += " (the same grid unfiltered held \(catalogueUnfilteredCount))"
+            }
         }
         let words = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard words.isEmpty == false else { return note }
         return "\(note), with \"\(words)\" in the search field"
     }
+    #endif
+
+    #if DEBUG
+    /// How many products the shop sent for the catalogue before any filter narrowed it, so a
+    /// capture's debug line can say what the filter changed. Debug builds only.
+    private(set) var catalogueUnfilteredCount: Int?
     #endif
 
     var searchText: String = ""
@@ -199,6 +208,9 @@ final class ShopStore {
             // no filters, so the same filter is checked here as well: it costs nothing when the store
             // has already answered it and keeps the grid honest when it has not.
             products = page.products.filter { catalogueFilter.matches($0) }
+            #if DEBUG
+            if catalogueFilter.isClear { catalogueUnfilteredCount = page.products.count }
+            #endif
             nextCursor = page.hasNextPage ? page.endCursor : nil
             catalogueState = page.collectionMissing ? .collectionUnavailable : .loaded
             #if DEBUG

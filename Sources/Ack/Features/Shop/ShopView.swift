@@ -117,18 +117,17 @@ struct ShopView: View {
     }
 
     #if DEBUG
-    /// The capture hook for the catalogue's own filter: launched with `-captureCatalogueFilter`, the
-    /// screen narrows itself the way the filter sheet does, choosing a size the grid it just loaded
-    /// actually offers, so a screenshot shows a narrowed grid rather than a claim that one is
-    /// possible. It runs after the department has opened, because opening one clears the filter by
-    /// design, and a filter set before that point would be gone.
+    /// The capture hook for the catalogue's own filter: launched with `-captureCatalogueSize <size>`,
+    /// the screen narrows itself the way the filter sheet does, so a screenshot shows a narrowed grid
+    /// rather than a claim that one is possible. It runs after the department has opened, because
+    /// opening one clears the filter by design, and a filter set before that point would be gone.
     private func applyCatalogueFilterForCapture() async {
         guard
             appliedCaptureFilter == false,
-            ProcessInfo.processInfo.arguments.contains("-captureCatalogueFilter"),
+            let requested = ProcessInfo.processInfo.catalogueSizeArgument,
             shop.canFilterCatalogue,
             shop.catalogueFilter.isClear,
-            let size = Self.captureSize(from: shop.products)
+            let size = Self.captureSize(requested, from: shop.products)
         else {
             return
         }
@@ -137,15 +136,20 @@ struct ShopView: View {
         await shop.loadCatalogue()
     }
 
-    /// The size most of the products on screen offer, so the narrowed grid has something in it. A
-    /// capture that picked a size the department does not stock would photograph an empty grid and
-    /// say nothing about the filter.
-    static func captureSize(from products: [Product]) -> String? {
-        let counts = products.flatMap(\.sizes).reduce(into: [String: Int]()) { counts, size in
-            counts[size, default: 0] += 1
+    /// The size a capture should narrow by: the one it asked for when the department stocks it,
+    /// otherwise the rarest size on screen. Rare rather than common on purpose: a capture of a
+    /// narrowing has to show a shorter grid than the plain one, and a size half the department offers
+    /// would photograph the same number of products. A size only counts when a variant of it has stock
+    /// left, so the capture cannot narrow by a size the department only lists.
+    static func captureSize(_ requested: String, from products: [Product]) -> String? {
+        let counts = products.reduce(into: [String: Int]()) { counts, product in
+            for size in Set(product.variants.filter(\.isAvailable).map(\.size)) {
+                counts[size, default: 0] += 1
+            }
         }
+        if counts[requested] != nil { return requested }
         // Ties go to the size that sorts first, so the same catalogue always photographs the same way.
-        return counts.max { left, right in
+        return counts.min { left, right in
             left.value == right.value ? left.key > right.key : left.value < right.value
         }?.key
     }
@@ -454,3 +458,18 @@ struct ProductCard: View {
             .environment(ShopStore(client: FixtureStorefrontClient(), isSampleCatalogue: true))
     }
 }
+
+#if DEBUG
+private extension ProcessInfo {
+    /// The size given as `-captureCatalogueSize <size>` on the command line, if any.
+    var catalogueSizeArgument: String? {
+        guard
+            let index = arguments.firstIndex(of: "-captureCatalogueSize"),
+            arguments.index(after: index) < arguments.endIndex
+        else {
+            return nil
+        }
+        return arguments[arguments.index(after: index)]
+    }
+}
+#endif
