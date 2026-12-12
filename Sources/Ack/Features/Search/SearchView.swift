@@ -86,6 +86,13 @@ struct SearchView: View {
                         .id(TabTop.marker)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    #if DEBUG
+                    if shop.lastSearchScanNote.isEmpty == false {
+                        Text(shop.lastSearchScanNote)
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
+                    #endif
                     ForEach(shop.searchResults) { product in
                         NavigationLink(value: product) {
                             SearchResultRow(product: product)

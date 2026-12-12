@@ -85,6 +85,13 @@ final class ShopStore {
     /// True when a size-filtered search reached the end of the store's results, so the screen can say
     /// the size was checked across all of them rather than on the first page.
     private(set) var searchedWholeResultSet: Bool = false
+
+    #if DEBUG
+    /// What the last size-filtered search asked the store for and how it ended. Debug builds only: a
+    /// capture photographs it, so a screenshot of a size search carries the proof that the search read
+    /// past the first page rather than a claim that it did.
+    private(set) var lastSearchScanNote: String = ""
+    #endif
     private var searchCursor: String?
 
     init(
@@ -277,6 +284,13 @@ final class ShopStore {
             searchCursor = result.cursor
             searchedProductLimit = result.scanned
             searchedWholeResultSet = result.reachedEnd
+            #if DEBUG
+            lastSearchScanNote = Self.scanNote(
+                pages: result.pages,
+                scanned: result.scanned,
+                reachedEnd: result.reachedEnd
+            )
+            #endif
             searchState = .results
         } catch {
             searchCursor = nil
@@ -284,6 +298,15 @@ final class ShopStore {
             searchState = .failed(Self.message(for: error))
         }
     }
+
+    #if DEBUG
+    /// The line a capture shows under the results: what the search asked the store for.
+    static func scanNote(pages: Int, scanned: Int, reachedEnd: Bool) -> String {
+        let asked = pages == 1 ? "1 page" : "\(pages) pages"
+        let end = reachedEnd ? "the store had no more" : "the page budget ran out"
+        return "Debug: asked the store for \(asked), read \(scanned) products, \(end)."
+    }
+    #endif
 
     /// Asks the store for pages until `wanted` products survive the filter, the store runs out of
     /// results, or the page budget is spent.
@@ -297,7 +320,7 @@ final class ShopStore {
         text: String,
         after cursor: String?,
         wanted: Int
-    ) async throws -> (products: [Product], cursor: String?, reachedEnd: Bool, scanned: Int) {
+    ) async throws -> (products: [Product], cursor: String?, reachedEnd: Bool, scanned: Int, pages: Int) {
         var matches: [Product] = []
         var cursor = cursor
         var scanned = 0
@@ -324,7 +347,7 @@ final class ShopStore {
                 break
             }
         }
-        return (matches, cursor, reachedEnd, scanned)
+        return (matches, cursor, reachedEnd, scanned, pages)
     }
 
     /// How many products to ask for first: more when a size filter will be checked here.
@@ -347,6 +370,13 @@ final class ShopStore {
             searchCursor = result.cursor
             searchedProductLimit += result.scanned
             searchedWholeResultSet = result.reachedEnd
+            #if DEBUG
+            lastSearchScanNote = Self.scanNote(
+                pages: result.pages,
+                scanned: searchedProductLimit,
+                reachedEnd: result.reachedEnd
+            )
+            #endif
         } catch {
             searchCursor = nil
             searchState = .failed(Self.message(for: error))
