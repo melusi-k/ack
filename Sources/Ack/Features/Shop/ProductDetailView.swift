@@ -82,12 +82,11 @@ struct ProductDetailView: View {
         #endif
     }
 
-    /// The store's photography. While it loads, or if it never arrives, the page shows a plain
-    /// panel for the product's department rather than a stand-in photograph.
+    /// The store's photography. The frame is white, like the store's own product shots, and the
+    /// image fills it rather than fitting inside it, so a photo of any shape leaves no bands.
     private var imagery: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(AckTheme.surface(for: product.collection))
+            Color.white
 
             if let imageURL = product.imageURL {
                 AsyncImage(url: imageURL) { phase in
@@ -95,7 +94,7 @@ struct ProductDetailView: View {
                     case .success(let image):
                         image
                             .resizable()
-                            .scaledToFit()
+                            .scaledToFill()
                     case .failure:
                         noImageNote
                     case .empty:
@@ -110,6 +109,7 @@ struct ProductDetailView: View {
         }
         .frame(maxWidth: .infinity)
         .aspectRatio(3.0 / 4.0, contentMode: .fit)
+        .clipped()
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .padding(.horizontal)
         .accessibilityHidden(true)
