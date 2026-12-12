@@ -60,11 +60,16 @@ struct HomeBlocksTests {
         let hero = try #require(blocks.first)
         #expect(hero.kind == .hero)
         #expect(hero.imageURL?.absoluteString == "https://cdn.shopify.com/hero.jpg")
+        #expect(
+            hero.mobileImageURL?.absoluteString == "https://cdn.shopify.com/hero-phone.jpg",
+            "The phone artwork field must reach the block."
+        )
 
         let carousel = blocks[1]
         #expect(carousel.kind == .carousel)
         #expect(carousel.collectionHandle == "new-arrivals", "A collection link must give the carousel something to read.")
         #expect(carousel.imageURL == nil)
+        #expect(carousel.mobileImageURL == nil, "A block without phone artwork must stay nil, not empty.")
     }
 
     @Test func aStoreThatCannotBeReadIsReportedNotSwallowed() async {
@@ -93,6 +98,12 @@ struct HomeBlocksTests {
                   "value": "gid://shopify/MediaImage/1",
                   "type": "file_reference",
                   "reference": { "image": { "url": "https://cdn.shopify.com/hero.jpg", "altText": null } }
+                },
+                {
+                  "key": "mobile_image",
+                  "value": "gid://shopify/MediaImage/2",
+                  "type": "file_reference",
+                  "reference": { "image": { "url": "https://cdn.shopify.com/hero-phone.jpg", "altText": null } }
                 },
                 { "key": "link", "value": "https://www.ackermans.co.za/collections/spring", "type": "url" },
                 { "key": "position", "value": "1", "type": "number_integer" },

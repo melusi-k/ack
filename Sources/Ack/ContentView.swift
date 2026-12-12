@@ -111,6 +111,19 @@ struct ContentView: View {
         }
         let storeProducts = shop.products.filter(isFromTheStore)
 
+        // A bag with two lines of the same product in different sizes, which is the case a shopper
+        // hits when they buy two sizes to try: each line carries the same photo and its own size.
+        if
+            ProcessInfo.processInfo.arguments.contains("-captureBagTwoSizes"),
+            let product = storeProducts.first(where: { $0.availableSizes.count >= 2 })
+        {
+            for size in product.availableSizes.prefix(2) {
+                shop.add(product, size: size)
+            }
+            isCapturingBag = true
+            return
+        }
+
         if
             let capped = storeProducts.first(where: { product in
                 product.variants.contains { variant in
