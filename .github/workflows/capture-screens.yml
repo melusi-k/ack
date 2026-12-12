@@ -74,15 +74,21 @@ jobs:
           echo "Storefront token characters in the built Info.plist: $(/usr/libexec/PlistBuddy -c 'Print :ShopifyStorefrontToken' "$APP/Info.plist" 2>/dev/null | tr -d '\n' | wc -c | tr -d ' ')"
           xcrun simctl install "$SIM" "$APP"
 
-          # A real product from the live store, so the product page is a live page rather than a
-          # handle this file guessed.
-          HANDLE="$(curl -sS 'https://www.ackermans.co.za/collections/women/products.json?limit=1' \
-            | python3 -c 'import json,sys; print(json.load(sys.stdin)["products"][0]["handle"])')"
-          if [ -z "$HANDLE" ]; then
-            echo "Could not read a product handle from the store." >&2
-            exit 1
+          # A real product from the live store when the feed answers, so the product page is a
+          # live page rather than a handle this file guessed. The store can answer a bot check
+          # instead of JSON, so a failure here falls back to the first product the catalogue loads
+          # rather than failing the run.
+          HANDLE=""
+          PRODUCT_ARGS="-captureFirstProduct"
+          if FEED="$(curl -sS --max-time 20 'https://www.ackermans.co.za/collections/women/products.json?limit=1')"; then
+            HANDLE="$(printf '%s' "$FEED" | python3 -c 'import json,sys; print(json.load(sys.stdin)["products"][0]["handle"])' 2>/dev/null || true)"
           fi
-          echo "Product handle for the product shot: $HANDLE"
+          if [ -n "$HANDLE" ]; then
+            echo "Product handle for the product shot: $HANDLE"
+            PRODUCT_ARGS="-captureProduct $HANDLE"
+          else
+            echo "The store feed did not answer with a product; the product shot uses the first product the catalogue loads."
+          fi
 
           NAME="build${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"
           mkdir -p shots
@@ -105,7 +111,8 @@ jobs:
           # The catalogue inside a department: pills, the subcategory row, the department's name.
           shoot catalogue 25 -captureDepartment beauty
           # One product's page.
-          shoot product 20 -captureProduct "$HANDLE"
+          # shellcheck disable=SC2086
+          shoot product 20 $PRODUCT_ARGS
           # The bag with one real product in it.
           shoot bag 15 -captureBag
 
