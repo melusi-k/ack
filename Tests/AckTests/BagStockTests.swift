@@ -120,21 +120,13 @@ struct BagStockTests {
         #expect(store.bag[0].lineTotal == Decimal(49998) / 100)
     }
 
-    @Test func theHandoffReportsThatItIsNotConnected() {
-        let handoff = CheckoutHandoff()
-
-        #expect(handoff.isConnected == false)
-        #expect(handoff.start() == .notConnected)
-        #expect(handoff.message.contains("not connected"))
-        #expect(handoff.buttonTitle == "Checkout")
-    }
-
-    @Test func aBagWithStockStillCannotStartACheckoutBecauseNothingIsConnected() {
+    @Test func aBagWithNoAddressableVariantCannotStartACheckout() {
         let store = ShopStore(products: [])
         store.add(shirt(), size: "S")
 
         #expect(store.isBagEmpty == false)
         #expect(store.outOfStockLines.isEmpty)
+        #expect(store.handoff.isConnected == false, "These variants carry no store id, so no link can be built")
         #expect(store.canStartCheckout == false)
     }
 

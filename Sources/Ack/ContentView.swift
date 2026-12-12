@@ -97,14 +97,21 @@ struct ContentView: View {
     private func seedBagForCapture() async {
         guard ProcessInfo.processInfo.arguments.contains("-captureBag") else { return }
 
+        // Wait for the store's own catalogue: the sample products have no store variant ids, so a
+        // bag filled from them cannot be handed to a checkout and would prove nothing.
+        func isFromTheStore(_ product: Product) -> Bool {
+            product.variants.contains { CartPermalink.numericVariantID($0.id) != nil }
+        }
+
         var attempts = 0
-        while shop.products.isEmpty && attempts < 20 {
+        while shop.products.contains(where: isFromTheStore) == false && attempts < 30 {
             try? await Task.sleep(for: .seconds(1))
             attempts += 1
         }
+        let storeProducts = shop.products.filter(isFromTheStore)
 
         if
-            let capped = shop.products.first(where: { product in
+            let capped = storeProducts.first(where: { product in
                 product.variants.contains { variant in
                     guard let count = variant.quantityAvailable else { return false }
                     return count > 0 && count <= 3
@@ -118,8 +125,14 @@ struct ContentView: View {
             for _ in 0..<5 { shop.add(capped, size: size) }
         }
 
+        // A sold-out line belongs in the bag capture, where it shows the stock wording. A checkout
+        // capture needs a bag the store will accept, so the sold-out line is left out when the
+        // sheet is what is being captured.
         if
-            let soldOut = shop.products.first(where: { $0.sizes.isEmpty == false && $0.availableSizes.count < $0.sizes.count }),
+            ProcessInfo.processInfo.arguments.contains("-captureCheckout") == false,
+            let soldOut = storeProducts.first(where: {
+                $0.sizes.isEmpty == false && $0.availableSizes.count < $0.sizes.count
+            }),
             let size = soldOut.sizes.first(where: { soldOut.availableSizes.contains($0) == false })
         {
             shop.seedBagLineForCapture(product: soldOut, size: size, quantity: 1)

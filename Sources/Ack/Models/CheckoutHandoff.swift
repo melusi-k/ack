@@ -1,14 +1,16 @@
 import Foundation
 
-/// The boundary where a payment path would begin.
+/// The boundary where the store's own checkout begins.
 ///
-/// Nothing in this app crosses it: there is no payment provider, no order creation and no checkout
-/// mutation anywhere in the code. The type exists so that boundary is explicit, reported in words
-/// and tested, rather than implied by a greyed-out button.
+/// The app hands the bag to Shopify and nothing more: no payment provider of its own, no order
+/// creation, no card data. When the bag can be addressed as a cart permalink the handoff is ready
+/// and carries that URL; when it cannot, it says so instead of opening a broken sheet.
 struct CheckoutHandoff: Equatable, Sendable {
     enum Status: Equatable, Sendable {
-        /// No checkout session can be started from this build.
+        /// The bag cannot be turned into a checkout link, or there is nothing in it.
         case notConnected
+        /// A checkout the store will open, at this URL.
+        case ready(URL)
     }
 
     let status: Status
@@ -17,24 +19,36 @@ struct CheckoutHandoff: Equatable, Sendable {
         self.status = status
     }
 
-    /// Whether the bag can hand anything to a payment path. It cannot, yet.
-    var isConnected: Bool {
-        switch status {
-        case .notConnected:
-            return false
+    init(url: URL?) {
+        if let url {
+            self.status = .ready(url)
+        } else {
+            self.status = .notConnected
         }
     }
+
+    /// The checkout the store will open, when the bag can be handed over.
+    var checkoutURL: URL? {
+        if case let .ready(url) = status { return url }
+        return nil
+    }
+
+    /// Whether the bag can hand anything to the store's checkout.
+    var isConnected: Bool { checkoutURL != nil }
 
     var buttonTitle: String { "Checkout" }
 
-    /// What the bag tells the shopper instead of pretending to take payment.
+    /// What the bag tells the shopper. Signing in happens inside the store's checkout, so the copy
+    /// says that rather than promising a guest path the store has turned off.
     var message: String {
         switch status {
+        case .ready:
+            return "You will sign in inside the store's checkout. Payment is handled by Ackermans, not in this app."
         case .notConnected:
-            return "Checkout is not connected yet. This build stops where a payment path would begin: no payment provider, no order and no checkout session."
+            return "Checkout cannot be started yet: the bag could not be turned into a store checkout link."
         }
     }
 
-    /// Asking to start a handoff reports the same status. It cannot create anything.
+    /// Asking to start a handoff reports what it can do. It creates nothing by itself.
     func start() -> Status { status }
 }

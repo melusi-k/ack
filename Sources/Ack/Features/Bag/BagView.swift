@@ -1,12 +1,21 @@
 import SwiftUI
+import ShopifyCheckoutKit
 
 struct BagView: View {
     @Environment(ShopStore.self) private var shop
 
+    @State private var isPresentingCheckout = false
+    @State private var checkoutFailure: String?
+    /// Set once the store's checkout reports completion, and only when the bag clear actually
+    /// happened, so a repeated completion cannot show the confirmation twice.
+    @State private var didCompleteCheckout = false
+
     var body: some View {
         NavigationStack {
             Group {
-                if shop.isBagEmpty {
+                if didCompleteCheckout {
+                    confirmation
+                } else if shop.isBagEmpty {
                     ContentUnavailableView(
                         "Your bag is empty",
                         systemImage: "bag",
@@ -34,6 +43,78 @@ struct BagView: View {
                 }
             }
             .navigationTitle("Bag")
+            .sheet(isPresented: $isPresentingCheckout) {
+                checkoutSheet
+            }
+            .task {
+                #if DEBUG
+                // A hook for capturing the checkout sheet on CI: launched with `-captureCheckout`,
+                // the bag opens the store's checkout once it has drawn. Debug builds only.
+                guard ProcessInfo.processInfo.arguments.contains("-captureCheckout") else { return }
+                try? await Task.sleep(for: .seconds(4))
+                if shop.canStartCheckout { isPresentingCheckout = true }
+                #endif
+            }
+            .alert(
+                "Checkout could not open",
+                isPresented: Binding(
+                    get: { checkoutFailure != nil },
+                    set: { if $0 == false { checkoutFailure = nil } }
+                )
+            ) {
+                Button("OK", role: .cancel) { checkoutFailure = nil }
+            } message: {
+                Text(checkoutFailure ?? "")
+            }
+        }
+    }
+
+    /// The store's own checkout, presented by Shopify's Checkout Kit. Signing in and payment both
+    /// happen inside this sheet; the app never sees a card or creates an order.
+    @ViewBuilder
+    private var checkoutSheet: some View {
+        if let url = shop.handoff.checkoutURL {
+            ShopifyCheckout(checkout: url)
+                .title("Checkout")
+                .onComplete { _ in
+                    // Completion can arrive more than once for one checkout, so both the bag clear
+                    // and the confirmation are keyed on the same id and happen at most once.
+                    if shop.completeCheckout(id: url.absoluteString) {
+                        didCompleteCheckout = true
+                    }
+                }
+                .onDismiss {
+                    isPresentingCheckout = false
+                }
+                .onFail { event in
+                    checkoutFailure = Self.message(for: event.error)
+                }
+                .ignoresSafeArea()
+        } else {
+            ContentUnavailableView(
+                "Checkout cannot be started",
+                systemImage: "exclamationmark.triangle",
+                description: Text(shop.handoff.message)
+            )
+        }
+    }
+
+    private static func message(for error: Error) -> String {
+        let text = String(describing: error)
+        return text.isEmpty
+            ? "The store's checkout stopped before it opened."
+            : "The store's checkout stopped before it opened: \(text)"
+    }
+
+    /// The acknowledgement after the store's checkout completes. The app never sees an order
+    /// number, so this says what actually happened and points at the store's receipt.
+    private var confirmation: some View {
+        ContentUnavailableView {
+            Label("Checkout complete", systemImage: "checkmark.circle.fill")
+        } description: {
+            Text("Ackermans has your order. Your receipt will arrive by email from the store.")
+        } actions: {
+            Button("Continue shopping") { didCompleteCheckout = false }
         }
     }
 
@@ -60,12 +141,14 @@ struct BagView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
-            Button(shop.handoff.buttonTitle) {}
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .frame(maxWidth: .infinity)
-                .disabled(shop.canStartCheckout == false)
-                .accessibilityHint(shop.handoff.message)
+            Button(shop.handoff.buttonTitle) {
+                isPresentingCheckout = true
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .frame(maxWidth: .infinity)
+            .disabled(shop.canStartCheckout == false)
+            .accessibilityHint(shop.handoff.message)
             Text(shop.handoff.message)
                 .font(.footnote)
                 .foregroundStyle(.secondary)

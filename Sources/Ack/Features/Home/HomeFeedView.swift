@@ -273,13 +273,12 @@ private struct RemoteImage: View {
             case .success(let image):
                 image.resizable().scaledToFill()
             case .failure:
-                Rectangle()
-                    .fill(BrandTokens.ColorRole.surfaceRaised)
+                Color.white
                     .overlay(Image(systemName: "photo").foregroundStyle(BrandTokens.ColorRole.textSecondary))
             case .empty:
-                Rectangle().fill(BrandTokens.ColorRole.surfaceRaised)
+                Color.white
             @unknown default:
-                Rectangle().fill(BrandTokens.ColorRole.surfaceRaised)
+                Color.white
             }
         }
         .clipped()

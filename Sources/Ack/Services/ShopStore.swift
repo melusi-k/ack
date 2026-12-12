@@ -310,8 +310,13 @@ final class ShopStore {
         }
     }
 
-    /// The boundary where a payment path would begin. Nothing here crosses it.
-    let handoff = CheckoutHandoff()
+    /// The boundary where the store's own checkout begins. Built from the bag, so a bag that
+    /// cannot be addressed as a cart permalink reports that instead of opening a broken sheet.
+    var handoff: CheckoutHandoff { CheckoutHandoff(url: CartPermalink.url(for: bag)) }
+
+    /// Checkouts that have already been completed. The SDK does not deduplicate completion, so the
+    /// bag is cleared once per checkout and a repeated completion does nothing.
+    private var completedCheckouts: Set<String> = []
 
     private(set) var bagNotice: BagNotice?
 
@@ -355,7 +360,15 @@ final class ShopStore {
                 bagNotice = .quantityCapped(title: product.title, size: size, limit: 0)
                 return
             }
-            bag.append(BagLine(product: product, size: size, quantity: 1, stockLimit: limit))
+            bag.append(
+                BagLine(
+                    product: product,
+                    size: size,
+                    quantity: 1,
+                    stockLimit: limit,
+                    variantID: variantID(of: product, size: size)
+                )
+            )
             bagNotice = nil
         }
     }
@@ -388,6 +401,28 @@ final class ShopStore {
 
     func clearBagNotice() {
         bagNotice = nil
+    }
+
+    /// Records a completed checkout and empties the bag. Idempotent: the second call for the same
+    /// checkout returns false and changes nothing, because the SDK can report completion twice.
+    @discardableResult
+    func completeCheckout(id: String) -> Bool {
+        guard completedCheckouts.contains(id) == false else { return false }
+        completedCheckouts.insert(id)
+        bag.removeAll()
+        bagNotice = nil
+        return true
+    }
+
+    /// The Storefront id of the variant a size belongs to, when the store sent one.
+    private func variantID(of product: Product, size: String) -> String? {
+        if let variant = product.variants.first(where: { $0.size == size }) {
+            return variant.id
+        }
+        if size == "One size", product.variants.count == 1 {
+            return product.variants[0].id
+        }
+        return nil
     }
 
     #if DEBUG

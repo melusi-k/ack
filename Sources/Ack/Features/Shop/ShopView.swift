@@ -253,8 +253,9 @@ struct ProductCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Rectangle()
-                .fill(AckTheme.surface(for: product.collection))
+            // White behind the store's photography, the same treatment as the product page, so a
+            // photo of any shape fills the tile without bands.
+            Color.white
                 .aspectRatio(3.0 / 4.0, contentMode: .fit)
                 .overlay {
                     if let imageURL = product.imageURL {
@@ -266,11 +267,12 @@ struct ProductCard: View {
                             EmptyView()
                         }
                     } else {
-                        Text(String(product.title.prefix(1)))
-                            .font(.system(size: 44, weight: .semibold, design: .rounded))
-                            .foregroundStyle(AckTheme.accent.opacity(0.5))
+                        Image(systemName: "photo")
+                            .font(.title2)
+                            .foregroundStyle(.tertiary)
                     }
                 }
+                .clipped()
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .accessibilityHidden(true)
 
