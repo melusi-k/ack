@@ -116,7 +116,7 @@ struct MetaobjectHomeContentSource: HomeContentSource {
 
     /// The artwork behind an image field: a MediaImage reference when the shop uses one, or a plain
     /// URL typed into the field.
-    static func url(of field: Field) -> URL? {
+    private static func url(of field: Response.Field) -> URL? {
         if let url = field.reference?.image?.url, let parsed = URL(string: url) {
             return parsed
         }
