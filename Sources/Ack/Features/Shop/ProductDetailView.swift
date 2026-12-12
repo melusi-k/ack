@@ -109,11 +109,12 @@ struct ProductDetailView: View {
         #endif
     }
 
-    /// The store's photography. The frame is white, like the store's own product shots, and the
-    /// image fills it rather than fitting inside it, so a photo of any shape leaves no bands.
+    /// The store's photography. The image fills a raised frame rather than fitting inside it, so a
+    /// photo of any shape leaves no bands, and the frame follows the appearance like the rest of
+    /// the page while a photo loads or when the store has none.
     private var imagery: some View {
         ZStack {
-            Color.white
+            BrandTokens.ColorRole.surfaceRaised
 
             if let imageURL = product.imageURL {
                 AsyncImage(url: imageURL) { phase in
@@ -234,7 +235,7 @@ struct ProductDetailView: View {
         .padding(.horizontal)
         .padding(.top, 10)
         .padding(.bottom, 10)
-        .background(.regularMaterial)
+        .background(BrandTokens.ColorRole.surface)
         .overlay(alignment: .top) { Divider() }
     }
 

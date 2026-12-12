@@ -155,7 +155,8 @@ struct BagView: View {
                 .multilineTextAlignment(.center)
         }
         .padding()
-        .background(.bar)
+        .background(BrandTokens.ColorRole.surface)
+        .overlay(alignment: .top) { Divider() }
     }
 
     private var outOfStockMessage: String {
@@ -213,13 +214,13 @@ private struct BagLineRow: View {
         }
     }
 
-    /// The store's photo for this line, so the bag can be scanned by eye. It fills a 3:4 frame on
-    /// white, the same treatment as the product page and the catalogue cards. A line the store has
-    /// no photo for shows nothing at all rather than an empty grey box.
+    /// The store's photo for this line, so the bag can be scanned by eye. It fills a 3:4 frame, the
+    /// same treatment as the product page and the catalogue cards, and the frame follows the
+    /// appearance. A line the store has no photo for shows nothing at all rather than an empty box.
     @ViewBuilder
     private var thumbnail: some View {
         if let imageURL = line.product.imageURL {
-            Color.white
+            BrandTokens.ColorRole.surfaceRaised
                 .frame(width: 60, height: 80)
                 .overlay {
                     AsyncImage(url: imageURL) { image in

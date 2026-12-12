@@ -18,7 +18,10 @@ struct SaveHeartButton: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(isSaved ? AckTheme.accent : Color.primary)
                 .padding(7)
-                .background(.ultraThinMaterial, in: Circle())
+                // A surface, not a material: it sits on the store's white product photography,
+                // which glass samples and turns pale in dark. The surface token follows the
+                // appearance, so the heart stays legible on a photo in both.
+                .background(BrandTokens.ColorRole.surface.opacity(0.92), in: Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)

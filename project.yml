@@ -40,10 +40,6 @@ targets:
       path: Generated/Info.plist
       properties:
         CFBundleDisplayName: ack
-        # The pilot holds light appearance: the storefront is a light shop, and the brand reads
-        # as it does there. Pinning it here is app-wide and needs no view to know about it.
-        # Real dark support is a later decision, and it starts by removing this key.
-        UIUserInterfaceStyle: Light
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}

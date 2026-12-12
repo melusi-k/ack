@@ -70,6 +70,7 @@ struct ContentView: View {
         .fullScreenCover(isPresented: $isCapturingBag) {
             BagView()
         }
+        .task { await openTabForCapture() }
         .task { await seedBagForCapture() }
         .task { await seedSearchTextForCapture() }
         .task { await openDrawerForCapture() }
@@ -153,6 +154,29 @@ struct ContentView: View {
         }
 
         isCapturingBag = true
+    }
+
+    /// A hook for capturing a tab that has no argument of its own: launched with
+    /// `-captureTab search` (with `-captureSearchText <words>` to run a search first) or
+    /// `-captureTab account`, the app opens that tab as a tap would. Debug builds only.
+    private func openTabForCapture() async {
+        guard let tab = ProcessInfo.processInfo.captureTab else { return }
+        switch tab {
+        case "shop":
+            selectedTab = .shop
+        case "search":
+            selectedTab = .search
+            if let words = ProcessInfo.processInfo.captureSearchText {
+                shop.searchText = words
+                await shop.search()
+            }
+        case "bag":
+            selectedTab = .bag
+        case "account":
+            selectedTab = .account
+        default:
+            break
+        }
     }
 
     /// A hook for capturing what a leftover search does to the catalogue: launched with
@@ -263,6 +287,28 @@ private extension ProcessInfo {
     var captureDepartmentHandle: String? {
         guard
             let index = arguments.firstIndex(of: "-captureDepartment"),
+            arguments.index(after: index) < arguments.endIndex
+        else {
+            return nil
+        }
+        return arguments[arguments.index(after: index)]
+    }
+
+    /// The tab named as `-captureTab <name>` on the command line, if any.
+    var captureTab: String? {
+        guard
+            let index = arguments.firstIndex(of: "-captureTab"),
+            arguments.index(after: index) < arguments.endIndex
+        else {
+            return nil
+        }
+        return arguments[arguments.index(after: index)]
+    }
+
+    /// The words given as `-captureSearchText <words>` on the command line, if any.
+    var captureSearchText: String? {
+        guard
+            let index = arguments.firstIndex(of: "-captureSearchText"),
             arguments.index(after: index) < arguments.endIndex
         else {
             return nil

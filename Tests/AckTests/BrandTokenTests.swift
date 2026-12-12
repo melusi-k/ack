@@ -67,6 +67,21 @@ struct BrandTokenTests {
         }
     }
 
+    // MARK: - The app follows the system appearance
+
+    /// The pilot shipped pinned to light. The pin is gone and the app follows the system, so this
+    /// fails if `UIUserInterfaceStyle` comes back to `project.yml`.
+    @Test func theAppFollowsTheSystemAppearance() throws {
+        let project = try String(
+            contentsOf: Self.checkout.appending(path: "project.yml"),
+            encoding: .utf8
+        )
+        #expect(
+            project.contains("UIUserInterfaceStyle") == false,
+            "project.yml pins UIUserInterfaceStyle again; the app follows the system appearance now."
+        )
+    }
+
     // MARK: - No view hard-codes a colour
 
     @Test func noViewHardCodesAColourLiteral() throws {
@@ -121,7 +136,11 @@ struct BrandTokenTests {
         let needles = [
             "Color(red:", "Color(white:", "Color(hue:",
             "UIColor(red:", "UIColor(white:", "UIColor(hue:",
-            "#colorLiteral", "Color(hex:", "Color(rgb:", "Color(\"#"
+            "#colorLiteral", "Color(hex:", "Color(rgb:", "Color(\"#",
+            // A named literal is a literal: white and black do not follow the appearance, so a
+            // placeholder written as one stayed white on a dark page. `Palette.onAccent` and the
+            // `ColorRole` tokens are what a view should name instead.
+            "Color.white", "Color.black", ".white,", ".black,"
         ]
         return needles.first { code.contains($0) }
     }
