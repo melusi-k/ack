@@ -55,7 +55,7 @@ struct ProductPage: Sendable, Equatable {
 /// implement this, so every screen is built and tested against one contract.
 protocol StorefrontClient: Sendable {
     func collections(first: Int) async throws -> [StorefrontCollection]
-    func products(inCollection handle: String?, first: Int, after: String?) async throws -> ProductPage
+    func products(inCollection handle: String?, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage
     /// Products matching a shopper's search. The words may be empty: a filter on its own is a search,
     /// and the store answers it with everything the filter allows.
     func searchProducts(text: String, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage
@@ -63,8 +63,8 @@ protocol StorefrontClient: Sendable {
 
 extension StorefrontClient {
     /// Products in one of the collections the app models.
-    func products(in collection: ProductCollection, first: Int = 24, after: String? = nil) async throws -> ProductPage {
-        try await products(inCollection: collection.rawValue, first: first, after: after)
+    func products(in collection: ProductCollection, filter: ProductFilter = ProductFilter(), first: Int = 24, after: String? = nil) async throws -> ProductPage {
+        try await products(inCollection: collection.rawValue, filter: filter, first: first, after: after)
     }
 }
 
@@ -84,12 +84,18 @@ struct ShopifyStorefrontClient: StorefrontClient {
         return try Self.decodeCollections(data)
     }
 
-    func products(inCollection handle: String?, first: Int, after: String?) async throws -> ProductPage {
+    func products(inCollection handle: String?, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage {
         let data: Data
         if let handle {
+            let filters = filter.collectionProductFilters()
             data = try await send(
                 StorefrontQueries.collectionProducts,
-                variables: CollectionProductsVariables(handle: handle, first: first, after: after)
+                variables: CollectionProductsVariables(
+                    handle: handle,
+                    first: first,
+                    after: after,
+                    filters: filters.isEmpty ? nil : filters
+                )
             )
         } else {
             data = try await send(
@@ -273,6 +279,7 @@ private struct CollectionProductsVariables: Encodable {
     let handle: String
     let first: Int
     let after: String?
+    let filters: [StorefrontProductFilter]?
 }
 
 private struct ProductsVariables: Encodable {

@@ -19,12 +19,16 @@ struct ShopView: View {
     /// The product whose sizes quick add is asking the shopper to pick. The sheet lives here, once
     /// above the grid, so a card scrolling out of view cannot take it with it.
     @State private var quickAddProduct: Product?
+    /// The catalogue's own filter sheet. It is only offered where the store can apply the filter: a
+    /// collection, not the whole shop.
+    @State private var isShowingFilters = false
     /// Taps on the Shop tab while it is already showing.
     @Environment(TabReselection.self) private var reselection
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 16)]
 
     var body: some View {
+        @Bindable var shop = shop
         ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
@@ -32,6 +36,16 @@ struct ShopView: View {
                     .id(TabTop.marker)
                 if let department = shop.selectedDepartment {
                     subcategoryRow(for: department)
+                }
+                if shop.canFilterCatalogue == false {
+                    // The filter button is only on screen where the store can apply a filter. Saying so
+                    // here is the difference between a shop that cannot be narrowed and a shop that
+                    // looks like it forgot the button.
+                    Text("Filters open with a department: choose one above to narrow by size, price and stock.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal)
+                        .accessibilityIdentifier("catalogue-filters-hint")
                 }
                 #if DEBUG
                 // The capture workflow photographs this line, so an empty grid in a screenshot says
@@ -50,6 +64,30 @@ struct ShopView: View {
         }
         .navigationTitle(shop.screenTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if shop.canFilterCatalogue {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        isShowingFilters = true
+                    } label: {
+                        Label(
+                            shop.catalogueFilter.activeCount == 0
+                                ? "Filters"
+                                : "Filters (\(shop.catalogueFilter.activeCount))",
+                            systemImage: shop.catalogueFilter.activeCount == 0
+                                ? "line.3.horizontal.decrease.circle"
+                                : "line.3.horizontal.decrease.circle.fill"
+                        )
+                    }
+                    .accessibilityIdentifier("catalogue-filters")
+                }
+            }
+        }
+        .sheet(isPresented: $isShowingFilters) {
+            FilterSheet(filter: $shop.catalogueFilter, subject: "products") {
+                await shop.loadCatalogue()
+            }
+        }
         .task {
             guard openedInitialDepartment == false else { return }
             openedInitialDepartment = true

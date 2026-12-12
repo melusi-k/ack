@@ -75,6 +75,10 @@ final class ShopStore {
 
     /// The narrowing the shopper has put on the search, and the order they asked for.
     var filter = ProductFilter()
+
+    /// The narrowing the catalogue screen has on. It is separate from the search filter: a shopper who
+    /// narrows Kids to size M has not narrowed their search, and the other way round.
+    var catalogueFilter = ProductFilter()
     private(set) var searchResults: [Product] = []
     private(set) var searchState: SearchState = .idle
 
@@ -183,10 +187,14 @@ final class ShopStore {
             // the store for a collection list it would only throw away.
             let page = try await client.products(
                 inCollection: queryHandle,
+                filter: catalogueFilter,
                 first: Self.pageSize,
                 after: nil
             )
-            products = page.products
+            // The store applies the filter to a collection. The whole shop's products connection takes
+            // no filters, so the same filter is checked here as well: it costs nothing when the store
+            // has already answered it and keeps the grid honest when it has not.
+            products = page.products.filter { catalogueFilter.matches($0) }
             nextCursor = page.hasNextPage ? page.endCursor : nil
             catalogueState = page.collectionMissing ? .collectionUnavailable : .loaded
             #if DEBUG
@@ -206,10 +214,11 @@ final class ShopStore {
         do {
             let page = try await client.products(
                 inCollection: queryHandle,
+                filter: catalogueFilter,
                 first: Self.pageSize,
                 after: cursor
             )
-            append(page.products)
+            append(page.products.filter { catalogueFilter.matches($0) })
             nextCursor = page.hasNextPage ? page.endCursor : nil
         } catch {
             nextCursor = nil
@@ -224,13 +233,20 @@ final class ShopStore {
         activeRule = nil
         selectedDepartment = department
         selectedCollectionHandle = nil
+        // A size chosen in Kids is not a size chosen in Beauty.
+        catalogueFilter.clear()
         await loadCatalogue()
     }
+
+    /// True when the catalogue is scoped to a collection, which is the only case where the store can
+    /// apply the catalogue's filter itself. The whole shop's products connection takes no filters.
+    var canFilterCatalogue: Bool { queryHandle != nil }
 
     func selectCollection(_ handle: String?) async {
         guard handle != selectedCollectionHandle || activeRule != nil else { return }
         activeRule = nil
         selectedCollectionHandle = handle
+        catalogueFilter.clear()
         await loadCatalogue()
     }
 
@@ -242,6 +258,7 @@ final class ShopStore {
         activeRule = rule
         selectedDepartment = nil
         selectedCollectionHandle = nil
+        catalogueFilter.clear()
         await loadCatalogue()
     }
 
