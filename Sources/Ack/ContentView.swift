@@ -1,11 +1,31 @@
 import SwiftUI
 
 /// The four tabs, as values, so the selected tab can be set from code as well as by a tap.
-enum ShopTab: Hashable {
+enum ShopTab: Hashable, CaseIterable {
     case shop
     case search
     case bag
     case account
+
+    /// What the bar writes under the icon.
+    var title: String {
+        switch self {
+        case .shop: "Shop"
+        case .search: "Search"
+        case .bag: "Bag"
+        case .account: "Account"
+        }
+    }
+
+    /// The same symbols the system bar used.
+    var symbol: String {
+        switch self {
+        case .shop: "square.grid.2x2.fill"
+        case .search: "magnifyingglass"
+        case .bag: "bag.fill"
+        case .account: "person.crop.circle"
+        }
+    }
 }
 
 struct ContentView: View {
@@ -21,6 +41,8 @@ struct ContentView: View {
     @State private var navigation = ShopNavigationModel()
     /// Which tab is on screen. Held here so a capture launch can open the Account tab without a tap.
     @State private var selectedTab: ShopTab = .shop
+    /// Taps on the tab that is already showing, so its list can scroll back to the top.
+    @State private var reselection = TabReselection()
 
     #if DEBUG
     @State private var isCapturingBag = false
@@ -45,16 +67,26 @@ struct ContentView: View {
                             }
                         }
                 }
+                .toolbar(.hidden, for: .tabBar)
             }
             Tab("Search", systemImage: "magnifyingglass", value: ShopTab.search) {
                 SearchView()
+                    .toolbar(.hidden, for: .tabBar)
             }
             Tab("Bag", systemImage: "bag.fill", value: ShopTab.bag) {
                 BagView()
-                    .badge(shop.bagCount)
+                    .toolbar(.hidden, for: .tabBar)
             }
             Tab("Account", systemImage: "person.crop.circle", value: ShopTab.account) {
                 AccountView()
+                    .toolbar(.hidden, for: .tabBar)
+            }
+        }
+        // The system bar is hidden in each tab above; this is the app's own, so it carries the
+        // app's surface and colours instead of glass.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            AckTabBar(selection: $selectedTab, bagCount: shop.bagCount) { tab in
+                reselection.reselect(tab)
             }
         }
         .environment(navigation)
@@ -70,12 +102,15 @@ struct ContentView: View {
         .fullScreenCover(isPresented: $isCapturingBag) {
             BagView()
         }
+        .task { await openTabForCapture() }
         .task { await seedBagForCapture() }
         .task { await seedSearchTextForCapture() }
         .task { await openDrawerForCapture() }
         .task { await seedSavedForCapture() }
         .task { await openDepartmentForCapture() }
         #endif
+        // Last in the chain, so the capture covers above inherit it as well.
+        .environment(reselection)
     }
 
     /// The home screen's blocks. The capture that ships with the app answers today; swapping in
@@ -153,6 +188,29 @@ struct ContentView: View {
         }
 
         isCapturingBag = true
+    }
+
+    /// A hook for capturing a tab that has no argument of its own: launched with
+    /// `-captureTab search` (with `-captureSearchText <words>` to run a search first) or
+    /// `-captureTab account`, the app opens that tab as a tap would. Debug builds only.
+    private func openTabForCapture() async {
+        guard let tab = ProcessInfo.processInfo.captureTab else { return }
+        switch tab {
+        case "shop":
+            selectedTab = .shop
+        case "search":
+            selectedTab = .search
+            if let words = ProcessInfo.processInfo.captureSearchText {
+                shop.searchText = words
+                await shop.search()
+            }
+        case "bag":
+            selectedTab = .bag
+        case "account":
+            selectedTab = .account
+        default:
+            break
+        }
     }
 
     /// A hook for capturing what a leftover search does to the catalogue: launched with
@@ -263,6 +321,28 @@ private extension ProcessInfo {
     var captureDepartmentHandle: String? {
         guard
             let index = arguments.firstIndex(of: "-captureDepartment"),
+            arguments.index(after: index) < arguments.endIndex
+        else {
+            return nil
+        }
+        return arguments[arguments.index(after: index)]
+    }
+
+    /// The tab named as `-captureTab <name>` on the command line, if any.
+    var captureTab: String? {
+        guard
+            let index = arguments.firstIndex(of: "-captureTab"),
+            arguments.index(after: index) < arguments.endIndex
+        else {
+            return nil
+        }
+        return arguments[arguments.index(after: index)]
+    }
+
+    /// The words given as `-captureSearchText <words>` on the command line, if any.
+    var captureSearchText: String? {
+        guard
+            let index = arguments.firstIndex(of: "-captureSearchText"),
             arguments.index(after: index) < arguments.endIndex
         else {
             return nil

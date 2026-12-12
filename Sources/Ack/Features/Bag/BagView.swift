@@ -3,6 +3,8 @@ import ShopifyCheckoutKit
 
 struct BagView: View {
     @Environment(ShopStore.self) private var shop
+    /// Taps on the Bag tab while it is already showing.
+    @Environment(TabReselection.self) private var reselection
 
     @State private var isPresentingCheckout = false
     @State private var checkoutFailure: String?
@@ -22,6 +24,7 @@ struct BagView: View {
                         description: Text("Add something from the shop and it will show up here.")
                     )
                 } else {
+                    ScrollViewReader { proxy in
                     List {
                         Section {
                             ForEach(shop.bag) { line in
@@ -30,6 +33,7 @@ struct BagView: View {
                             .onDelete(perform: delete)
                         } header: {
                             Text(lineCountLabel)
+                                .id(TabTop.marker)
                         } footer: {
                             if let notice = shop.bagNotice {
                                 Text(notice.message)
@@ -39,6 +43,10 @@ struct BagView: View {
                     }
                     .safeAreaInset(edge: .bottom) {
                         checkoutBar
+                    }
+                    .onChange(of: reselection.count(for: .bag)) { _, _ in
+                        withAnimation { proxy.scrollTo(TabTop.marker, anchor: .top) }
+                    }
                     }
                 }
             }
@@ -155,7 +163,8 @@ struct BagView: View {
                 .multilineTextAlignment(.center)
         }
         .padding()
-        .background(.bar)
+        .background(BrandTokens.ColorRole.surface)
+        .overlay(alignment: .top) { Divider() }
     }
 
     private var outOfStockMessage: String {
@@ -213,13 +222,13 @@ private struct BagLineRow: View {
         }
     }
 
-    /// The store's photo for this line, so the bag can be scanned by eye. It fills a 3:4 frame on
-    /// white, the same treatment as the product page and the catalogue cards. A line the store has
-    /// no photo for shows nothing at all rather than an empty grey box.
+    /// The store's photo for this line, so the bag can be scanned by eye. It fills a 3:4 frame, the
+    /// same treatment as the product page and the catalogue cards, and the frame follows the
+    /// appearance. A line the store has no photo for shows nothing at all rather than an empty box.
     @ViewBuilder
     private var thumbnail: some View {
         if let imageURL = line.product.imageURL {
-            Color.white
+            BrandTokens.ColorRole.surfaceRaised
                 .frame(width: 60, height: 80)
                 .overlay {
                     AsyncImage(url: imageURL) { image in

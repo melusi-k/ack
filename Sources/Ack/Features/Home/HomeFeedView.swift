@@ -18,6 +18,9 @@ struct HomeFeedView: View {
 
     @State private var phase: Phase = .loading
 
+    /// Taps on the Shop tab while it is already showing.
+    @Environment(TabReselection.self) private var reselection
+
     private enum Phase {
         case loading
         case loaded([HomeBlock])
@@ -69,6 +72,9 @@ struct HomeFeedView: View {
             }
             .refreshable { await load() }
             .task { scrollForCapture(proxy) }
+            .onChange(of: reselection.count(for: .shop)) { _, _ in
+                withAnimation { proxy.scrollTo(HomeSection.pills, anchor: .top) }
+            }
         }
     }
 

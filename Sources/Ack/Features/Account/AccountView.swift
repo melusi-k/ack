@@ -14,6 +14,8 @@ enum AccountRoute: Hashable {
 
 struct AccountView: View {
     @Environment(WishlistStore.self) private var wishlist
+    /// Taps on the Account tab while it is already showing.
+    @Environment(TabReselection.self) private var reselection
 
     /// The service page on screen, if any. Held as state so the sheet opens from a row tap.
     @State private var openService: AccountService?
@@ -22,8 +24,10 @@ struct AccountView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
+            ScrollViewReader { proxy in
             List {
                 saved
+                    .id(TabTop.marker)
 
                 Section {
                     ForEach(AccountService.all) { service in
@@ -62,6 +66,10 @@ struct AccountView: View {
                     LabeledContent("Version", value: "0.1")
                     LabeledContent("Store", value: AccountService.storeDomain)
                 }
+            }
+            .onChange(of: reselection.count(for: .account)) { _, _ in
+                withAnimation { proxy.scrollTo(TabTop.marker, anchor: .top) }
+            }
             }
             .navigationTitle("Account")
             .navigationDestination(for: AccountRoute.self) { route in

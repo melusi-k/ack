@@ -19,13 +19,17 @@ struct ShopView: View {
     /// The product whose sizes quick add is asking the shopper to pick. The sheet lives here, once
     /// above the grid, so a card scrolling out of view cannot take it with it.
     @State private var quickAddProduct: Product?
+    /// Taps on the Shop tab while it is already showing.
+    @Environment(TabReselection.self) private var reselection
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 16)]
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 departmentRow
+                    .id(TabTop.marker)
                 if let department = shop.selectedDepartment {
                     subcategoryRow(for: department)
                 }
@@ -58,6 +62,10 @@ struct ShopView: View {
             await shop.selectDepartment(department)
         }
         .refreshable { await shop.loadCatalogue() }
+        .onChange(of: reselection.count(for: .shop)) { _, _ in
+            withAnimation { proxy.scrollTo(TabTop.marker, anchor: .top) }
+        }
+        }
     }
 
     @ViewBuilder
@@ -273,7 +281,7 @@ struct ShopView: View {
     /// A row that scrolls past the right edge should look like it continues.
     private var edgeFade: some View {
         LinearGradient(
-            colors: [Color(uiColor: .systemBackground).opacity(0), Color(uiColor: .systemBackground)],
+            colors: [BrandTokens.ColorRole.surface.opacity(0), BrandTokens.ColorRole.surface],
             startPoint: .leading,
             endPoint: .trailing
         )
@@ -291,7 +299,7 @@ struct ShopView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
                 .background(isSelected ? AckTheme.accent : Color(uiColor: .secondarySystemBackground), in: Capsule())
-                .foregroundStyle(isSelected ? Color.white : Color.primary)
+                .foregroundStyle(isSelected ? BrandTokens.Palette.onAccent : Color.primary)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -304,7 +312,7 @@ struct ShopView: View {
                 .padding(.horizontal, 11)
                 .padding(.vertical, 6)
                 .background(isSelected ? AckTheme.accent : Color(uiColor: .secondarySystemBackground), in: Capsule())
-                .foregroundStyle(isSelected ? Color.white : Color.primary)
+                .foregroundStyle(isSelected ? BrandTokens.Palette.onAccent : Color.primary)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -316,9 +324,11 @@ struct ProductCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            // White behind the store's photography, the same treatment as the product page, so a
-            // photo of any shape fills the tile without bands.
-            Color.white
+            // A raised surface behind the store's photography, the same treatment as the product
+            // page, so a photo of any shape fills the tile without bands. The store's own shots are
+            // on white, so the frame shows only while a photo loads or when there is none, and it
+            // follows the appearance with the rest of the page.
+            BrandTokens.ColorRole.surfaceRaised
                 .aspectRatio(3.0 / 4.0, contentMode: .fit)
                 .overlay {
                     if let imageURL = product.imageURL {
