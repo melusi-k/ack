@@ -2,6 +2,10 @@ import SwiftUI
 
 /// The product page: the store's own photography, its description, a size choice that respects
 /// what the store can actually fulfil, and stock said in words.
+///
+/// Adding happens in a bar pinned to the bottom of the page, so the button stays in reach while the
+/// shopper reads. The bar is part of the page's safe area, so it never covers the description, and
+/// it sits above the tab bar rather than over it.
 struct ProductDetailView: View {
     let product: Product
 
@@ -16,12 +20,25 @@ struct ProductDetailView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            page
+            page(proxy: proxy)
                 .task { scrollForCapture(proxy) }
+                .task { selectSizeForCapture() }
         }
     }
 
-    private var page: some View {
+    /// A hook for capturing the pinned bar in its ready state on CI: launched with
+    /// `-captureSelectFirstSize`, the page chooses the first size the store can fulfil, because a
+    /// capture cannot tap a size button. Debug builds only, and with the argument absent nothing
+    /// is chosen for the shopper.
+    private func selectSizeForCapture() {
+        #if DEBUG
+        guard ProcessInfo.processInfo.arguments.contains("-captureSelectFirstSize") else { return }
+        guard selection.selectedSize == nil, let first = product.availableSizes.first else { return }
+        selection.select(size: first)
+        #endif
+    }
+
+    private func page(proxy: ScrollViewProxy) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 imagery
@@ -50,16 +67,16 @@ struct ProductDetailView: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal)
+                        .id("description")
                 }
 
                 if selection.requiresSize {
                     sizePicker
                 }
-
-                addSection
             }
             .padding(.vertical)
         }
+        .safeAreaInset(edge: .bottom) { addBar(proxy: proxy) }
         .navigationTitle(product.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -70,14 +87,24 @@ struct ProductDetailView: View {
     }
 
     /// A hook for capturing the size row on CI: launched with `-captureScrollSizes`, the page
-    /// scrolls to the size choice once it has drawn. Debug builds only, and with the argument
-    /// absent nothing moves.
+    /// scrolls to the size choice once it has drawn. `-captureScrollDescription` scrolls to the
+    /// description instead, which is what shows the pinned bar and the text above it at once.
+    /// Debug builds only, and with the argument absent nothing moves.
     private func scrollForCapture(_ proxy: ScrollViewProxy) {
         #if DEBUG
-        guard ProcessInfo.processInfo.arguments.contains("-captureScrollSizes") else { return }
+        let arguments = ProcessInfo.processInfo.arguments
+        let anchor: String?
+        if arguments.contains("-captureScrollSizes") {
+            anchor = "sizes"
+        } else if arguments.contains("-captureScrollDescription") {
+            anchor = "description"
+        } else {
+            anchor = nil
+        }
+        guard let anchor else { return }
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(3))
-            withAnimation { proxy.scrollTo("sizes", anchor: .top) }
+            withAnimation { proxy.scrollTo(anchor, anchor: .top) }
         }
         #endif
     }
@@ -170,32 +197,69 @@ struct ProductDetailView: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private var addSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Button(action: addToBag) {
-                Text(addedToBag ? "Added to bag" : "Add to bag")
-                    .frame(maxWidth: .infinity)
+    /// The bar pinned to the bottom of the page. It says what the button will do before it is
+    /// pressed: a size still to choose, a product the store has none of, or a bag to add to.
+    private func addBar(proxy: ScrollViewProxy) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                if selection.canAddToBag {
+                    addToBag()
+                } else {
+                    withAnimation { proxy.scrollTo("sizes", anchor: .center) }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    if selection.isSoldOut {
+                        Image(systemName: "xmark.circle")
+                    } else if addedToBag {
+                        Image(systemName: "checkmark")
+                    } else {
+                        Image(systemName: "bag.badge.plus")
+                    }
+                    Text(addBarTitle)
+                }
+                .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .disabled(selection.canAddToBag == false)
+            .disabled(selection.isSoldOut)
+            .accessibilityIdentifier("add-to-bag")
 
-            if selection.isSoldOut {
-                Text("Every size is out of stock, so this product cannot be added to the bag.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            } else if selection.requiresSize, selection.selectedSize == nil {
-                Text("Choose a size to add this product to the bag.")
+            if let note = addBarNote {
+                Text(note)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
         }
         .padding(.horizontal)
+        .padding(.top, 10)
+        .padding(.bottom, 10)
+        .background(.regularMaterial)
+        .overlay(alignment: .top) { Divider() }
+    }
+
+    private var addBarTitle: String {
+        if selection.isSoldOut { return "Out of stock" }
+        if selection.requiresSize, selection.selectedSize == nil { return "Choose a size" }
+        return addedToBag ? "Added to bag" : "Add to bag"
+    }
+
+    private var addBarNote: String? {
+        if selection.isSoldOut {
+            return "Every size is out of stock, so this product cannot be added to the bag."
+        }
+        if selection.requiresSize, selection.selectedSize == nil {
+            return "Choose a size to add this product to the bag."
+        }
+        if let size = selection.selectedSize {
+            return "Adding size \(size)."
+        }
+        return nil
     }
 
     private func addToBag() {
         guard selection.canAddToBag else { return }
-        shop.add(product, size: selection.selectedSize ?? "One size")
+        shop.add(product, size: selection.selectedSize ?? QuickAdd.oneSize)
         addedToBag = true
     }
 }
