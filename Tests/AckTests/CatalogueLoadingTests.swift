@@ -8,7 +8,7 @@ private struct FailingStorefrontClient: StorefrontClient {
         throw StorefrontError.transport
     }
 
-    func products(inCollection handle: String?, first: Int, after: String?) async throws -> ProductPage {
+    func products(inCollection handle: String?, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage {
         throw StorefrontError.transport
     }
 
@@ -24,7 +24,7 @@ private struct CollectionMissingStorefrontClient: StorefrontClient {
         [StorefrontCollection(id: "gid://shopify/Collection/1", handle: "beauty", title: "Beauty")]
     }
 
-    func products(inCollection handle: String?, first: Int, after: String?) async throws -> ProductPage {
+    func products(inCollection handle: String?, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage {
         guard let handle else {
             return ProductPage(products: Product.fixtureCatalogue, hasNextPage: false, endCursor: nil)
         }

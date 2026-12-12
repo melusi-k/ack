@@ -13,7 +13,7 @@ private struct PagedSearchClient: StorefrontClient, @unchecked Sendable {
 
     func collections(first: Int) async throws -> [StorefrontCollection] { [] }
 
-    func products(inCollection handle: String?, first: Int, after: String?) async throws -> ProductPage { .empty }
+    func products(inCollection handle: String?, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage { .empty }
 
     func searchProducts(text: String, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage {
         let index = recorder.next()

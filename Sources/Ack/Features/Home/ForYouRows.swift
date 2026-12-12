@@ -197,7 +197,7 @@ struct ForYouProductRow: View {
     private func load() async {
         guard let collectionHandle else { return }
         do {
-            let page = try await client.products(inCollection: collectionHandle, first: limit, after: nil)
+            let page = try await client.products(inCollection: collectionHandle, filter: ProductFilter(), first: limit, after: nil)
             products = page.products.filter { excluding.contains($0.id) == false }
         } catch is CancellationError {
             // The row left the screen before the store answered. Nothing failed.

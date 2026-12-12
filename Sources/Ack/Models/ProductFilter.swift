@@ -78,6 +78,20 @@ struct ProductFilter: Equatable, Sendable {
         return count
     }
 
+    #if DEBUG
+    /// What this narrowing asked the shop for, in the words the debug line a capture photographs
+    /// uses. Debug builds only.
+    var captureDescription: String {
+        var parts: [String] = []
+        if sizes.isEmpty == false {
+            parts.append("size \(sizes.sorted().joined(separator: "/"))")
+        }
+        if inStockOnly { parts.append("in stock only") }
+        if let priceRange { parts.append(priceRange.title) }
+        return parts.isEmpty ? "none" : parts.joined(separator: ", ")
+    }
+    #endif
+
     /// Drops every filter and keeps the chosen order: clearing filters must not silently reorder the
     /// results the shopper is looking at.
     mutating func clear() {
@@ -145,7 +159,31 @@ struct ProductFilter: Equatable, Sendable {
     /// when there is no single size to ask for.
     func storefrontProductFilters() -> [StorefrontProductFilter] {
         guard let size = storefrontSize else { return [] }
-        return [StorefrontProductFilter(variantOption: .init(name: Self.storefrontSizeOptionName, value: size))]
+        return [.size(size, optionName: Self.storefrontSizeOptionName)]
+    }
+
+    /// The filters a collection's own products connection can apply: the size as a variant option, the
+    /// price range, and availability. The collection connection takes these, which is why a collection
+    /// can answer a size exactly where the shop-wide products query cannot.
+    func collectionProductFilters() -> [StorefrontProductFilter] {
+        var filters: [StorefrontProductFilter] = []
+        if let size = storefrontSize {
+            filters.append(.size(size, optionName: Self.storefrontSizeOptionName))
+        }
+        if inStockOnly {
+            filters.append(StorefrontProductFilter(available: true))
+        }
+        if let priceRange {
+            filters.append(
+                StorefrontProductFilter(
+                    price: .init(
+                        min: NSDecimalNumber(decimal: priceRange.minimum).doubleValue,
+                        max: priceRange.maximum.map { NSDecimalNumber(decimal: $0).doubleValue }
+                    )
+                )
+            )
+        }
+        return filters
     }
 
     /// What the store calls the option the app reads as a size. The app already matches a variant
@@ -186,16 +224,28 @@ struct ProductFilter: Equatable, Sendable {
     }
 }
 
-/// The `ProductFilter` input the Storefront API takes, in the one shape this app sends: a variant
-/// option. The store combines several filters with AND, which is why there is one option here and not
-/// a list of sizes.
+/// The `ProductFilter` input the Storefront API takes. The store combines several filters with AND,
+/// which is why there is one variant option here and not a list of sizes.
 struct StorefrontProductFilter: Encodable, Equatable {
     struct VariantOption: Encodable, Equatable {
         let name: String
         let value: String
     }
 
-    let variantOption: VariantOption
+    /// A price range. The store's own input takes floats and reads a missing maximum as no ceiling.
+    struct Price: Encodable, Equatable {
+        let min: Double
+        let max: Double?
+    }
+
+    var variantOption: VariantOption? = nil
+    var available: Bool? = nil
+    var price: Price? = nil
+
+    /// The one filter this app has always sent: a size, as a variant option.
+    static func size(_ size: String, optionName: String) -> StorefrontProductFilter {
+        StorefrontProductFilter(variantOption: .init(name: optionName, value: size))
+    }
 }
 
 extension Product {

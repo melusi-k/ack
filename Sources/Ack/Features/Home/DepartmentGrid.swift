@@ -83,7 +83,7 @@ struct DepartmentGrid: View {
 
         for department in departments where found[department.handle] == nil {
             guard
-                let page = try? await client.products(inCollection: department.handle, first: 1, after: nil),
+                let page = try? await client.products(inCollection: department.handle, filter: ProductFilter(), first: 1, after: nil),
                 let url = page.products.first?.imageURL
             else { continue }
             found[department.handle] = url

@@ -55,10 +55,23 @@ final class ShopStore {
     /// they are what used to empty this grid: a shot of a full shelf says nothing on its own about a
     /// search field holding "tights" unless the note says so.
     var captureCatalogueNote: String {
+        var note = lastCatalogueNote
+        if catalogueFilter.isClear == false {
+            note += ", narrowing: \(catalogueFilter.captureDescription)"
+            if let catalogueUnfilteredCount {
+                note += " (the same grid unfiltered held \(catalogueUnfilteredCount))"
+            }
+        }
         let words = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard words.isEmpty == false else { return lastCatalogueNote }
-        return "\(lastCatalogueNote), with \"\(words)\" in the search field"
+        guard words.isEmpty == false else { return note }
+        return "\(note), with \"\(words)\" in the search field"
     }
+    #endif
+
+    #if DEBUG
+    /// How many products the shop sent for the catalogue before any filter narrowed it, so a
+    /// capture's debug line can say what the filter changed. Debug builds only.
+    private(set) var catalogueUnfilteredCount: Int?
     #endif
 
     var searchText: String = ""
@@ -75,6 +88,10 @@ final class ShopStore {
 
     /// The narrowing the shopper has put on the search, and the order they asked for.
     var filter = ProductFilter()
+
+    /// The narrowing the catalogue screen has on. It is separate from the search filter: a shopper who
+    /// narrows Kids to size M has not narrowed their search, and the other way round.
+    var catalogueFilter = ProductFilter()
     private(set) var searchResults: [Product] = []
     private(set) var searchState: SearchState = .idle
 
@@ -183,10 +200,17 @@ final class ShopStore {
             // the store for a collection list it would only throw away.
             let page = try await client.products(
                 inCollection: queryHandle,
+                filter: catalogueFilter,
                 first: Self.pageSize,
                 after: nil
             )
-            products = page.products
+            // The store applies the filter to a collection. The whole shop's products connection takes
+            // no filters, so the same filter is checked here as well: it costs nothing when the store
+            // has already answered it and keeps the grid honest when it has not.
+            products = page.products.filter { catalogueFilter.matches($0) }
+            #if DEBUG
+            if catalogueFilter.isClear { catalogueUnfilteredCount = page.products.count }
+            #endif
             nextCursor = page.hasNextPage ? page.endCursor : nil
             catalogueState = page.collectionMissing ? .collectionUnavailable : .loaded
             #if DEBUG
@@ -206,10 +230,11 @@ final class ShopStore {
         do {
             let page = try await client.products(
                 inCollection: queryHandle,
+                filter: catalogueFilter,
                 first: Self.pageSize,
                 after: cursor
             )
-            append(page.products)
+            append(page.products.filter { catalogueFilter.matches($0) })
             nextCursor = page.hasNextPage ? page.endCursor : nil
         } catch {
             nextCursor = nil
@@ -224,13 +249,20 @@ final class ShopStore {
         activeRule = nil
         selectedDepartment = department
         selectedCollectionHandle = nil
+        // A size chosen in Kids is not a size chosen in Beauty.
+        catalogueFilter.clear()
         await loadCatalogue()
     }
+
+    /// True when the catalogue is scoped to a collection, which is the only case where the store can
+    /// apply the catalogue's filter itself. The whole shop's products connection takes no filters.
+    var canFilterCatalogue: Bool { queryHandle != nil }
 
     func selectCollection(_ handle: String?) async {
         guard handle != selectedCollectionHandle || activeRule != nil else { return }
         activeRule = nil
         selectedCollectionHandle = handle
+        catalogueFilter.clear()
         await loadCatalogue()
     }
 
@@ -242,6 +274,7 @@ final class ShopStore {
         activeRule = rule
         selectedDepartment = nil
         selectedCollectionHandle = nil
+        catalogueFilter.clear()
         await loadCatalogue()
     }
 

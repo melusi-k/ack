@@ -14,12 +14,12 @@ struct FixtureCatalogueTests {
     @Test func pagesThroughACollectionWithCursors() async throws {
         let client = FixtureStorefrontClient(pageSize: 3)
 
-        let first = try await client.products(inCollection: "womenswear", first: 3, after: nil)
+        let first = try await client.products(inCollection: "womenswear", filter: ProductFilter(), first: 3, after: nil)
         #expect(first.products.count == 3)
         #expect(first.hasNextPage)
         let cursor = try #require(first.endCursor)
 
-        let second = try await client.products(inCollection: "womenswear", first: 3, after: cursor)
+        let second = try await client.products(inCollection: "womenswear", filter: ProductFilter(), first: 3, after: cursor)
         #expect(second.products.isEmpty == false)
         #expect(Set(first.products.map(\.id)).isDisjoint(with: Set(second.products.map(\.id))))
     }
@@ -27,7 +27,7 @@ struct FixtureCatalogueTests {
     @Test func theLastPageSaysThereIsNothingAfterIt() async throws {
         let client = FixtureStorefrontClient(pageSize: 100)
 
-        let page = try await client.products(inCollection: "homeware", first: 100, after: nil)
+        let page = try await client.products(inCollection: "homeware", filter: ProductFilter(), first: 100, after: nil)
 
         #expect(page.products.count == 2)
         #expect(page.hasNextPage == false)
@@ -37,7 +37,7 @@ struct FixtureCatalogueTests {
     @Test func askingForACollectionTheFixtureDoesNotHaveIsEmpty() async throws {
         let client = FixtureStorefrontClient()
 
-        let page = try await client.products(inCollection: "sale", first: 6, after: nil)
+        let page = try await client.products(inCollection: "sale", filter: ProductFilter(), first: 6, after: nil)
 
         #expect(page.products.isEmpty)
         #expect(page.hasNextPage == false)

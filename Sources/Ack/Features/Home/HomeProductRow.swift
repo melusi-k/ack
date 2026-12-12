@@ -62,7 +62,7 @@ struct HomeProductRow: View {
             return
         }
         do {
-            products = try await client.products(inCollection: collectionHandle, first: limit, after: nil).products
+            products = try await client.products(inCollection: collectionHandle, filter: ProductFilter(), first: limit, after: nil).products
         } catch is CancellationError {
             // The row left the screen before the store answered. Nothing failed, and the row loads
             // again when it comes back, so it must not leave a failure line behind.

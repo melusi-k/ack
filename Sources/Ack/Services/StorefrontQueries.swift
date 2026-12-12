@@ -41,9 +41,9 @@ enum StorefrontQueries {
     """
 
     static let collectionProducts = """
-    query CollectionProducts($handle: String!, $first: Int!, $after: String) {
+    query CollectionProducts($handle: String!, $first: Int!, $after: String, $filters: [ProductFilter!]) {
       collection(handle: $handle) {
-        products(first: $first, after: $after) {
+        products(first: $first, after: $after, filters: $filters) {
           pageInfo { hasNextPage endCursor }
           nodes {
     \(productFields)

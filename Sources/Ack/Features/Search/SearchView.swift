@@ -7,14 +7,14 @@ struct SearchView: View {
     @Environment(TabReselection.self) private var reselection
 
     var body: some View {
-        @Bindable var shop = shop
+        @Bindable var bindableShop = shop
         NavigationStack {
             content
                 .navigationTitle("Search")
                 .navigationDestination(for: Product.self) { product in
                     ProductDetailView(product: product)
                 }
-                .searchable(text: $shop.searchText, prompt: "Search the shop")
+                .searchable(text: $bindableShop.searchText, prompt: "Search the shop")
                 .onSubmit(of: .search) {
                     Task { await shop.search() }
                 }
@@ -24,7 +24,9 @@ struct SearchView: View {
                     }
                 }
                 .sheet(isPresented: $isShowingFilters) {
-                    SearchFilterSheet()
+                    FilterSheet(filter: $bindableShop.filter, subject: "results") {
+                        await shop.search()
+                    }
                 }
         }
     }
@@ -129,99 +131,6 @@ struct SearchView: View {
     private var filterSummary: String {
         let count = shop.filter.activeCount
         return count == 1 ? "1 filter is narrowing these results" : "\(count) filters are narrowing these results"
-    }
-}
-
-/// The filters the PRD names: size, price and availability, plus the order of the results. Nothing
-/// here is applied until the shopper asks for the results, so a half-made choice never hides products
-/// they were looking at.
-struct SearchFilterSheet: View {
-    @Environment(ShopStore.self) private var shop
-    @Environment(\.dismiss) private var dismiss
-
-    /// The sizes a shopper looks for first. The store's own size lists are wider; the search text is
-    /// what reaches the rest.
-    private let sizes = ["XS", "S", "M", "L", "XL", "6", "8", "10", "12", "14", "16"]
-
-    private let ranges = [
-        PriceRange(minimum: 0, maximum: 150),
-        PriceRange(minimum: 150, maximum: 300),
-        PriceRange(minimum: 300, maximum: 500),
-        PriceRange(minimum: 500)
-    ]
-
-    var body: some View {
-        @Bindable var shop = shop
-        NavigationStack {
-            Form {
-                Section("Sort") {
-                    Picker("Order", selection: $shop.filter.sort) {
-                        ForEach(ProductSort.allCases) { sort in
-                            Text(sort.title).tag(sort)
-                        }
-                    }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                }
-
-                Section("Size") {
-                    ForEach(sizes, id: \.self) { size in
-                        Button {
-                            shop.filter.toggleSize(size)
-                        } label: {
-                            HStack {
-                                Text(size)
-                                Spacer()
-                                if shop.filter.sizes.contains(size) {
-                                    Image(systemName: "checkmark")
-                                }
-                            }
-                        }
-                        .accessibilityAddTraits(shop.filter.sizes.contains(size) ? .isSelected : [])
-                    }
-                }
-
-                Section("Price") {
-                    ForEach(ranges, id: \.self) { range in
-                        Button {
-                            shop.filter.priceRange = shop.filter.priceRange == range ? nil : range
-                        } label: {
-                            HStack {
-                                Text(range.title)
-                                Spacer()
-                                if shop.filter.priceRange == range {
-                                    Image(systemName: "checkmark")
-                                }
-                            }
-                        }
-                        .accessibilityAddTraits(shop.filter.priceRange == range ? .isSelected : [])
-                    }
-                }
-
-                Section("Availability") {
-                    Toggle("In stock only", isOn: $shop.filter.inStockOnly)
-                }
-
-                Section {
-                    Button("Clear filters") {
-                        shop.filter.clear()
-                    }
-                    .disabled(shop.filter.isClear)
-                }
-            }
-            .navigationTitle("Filters")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Show results") {
-                        Task { await shop.search() }
-                        dismiss()
-                    }
-                }
-            }
-        }
     }
 }
 
