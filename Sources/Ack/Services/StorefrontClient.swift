@@ -152,6 +152,13 @@ struct ShopifyStorefrontClient: StorefrontClient {
         do {
             let (data, _) = try await URLSession.shared.data(for: request)
             return data
+        } catch is CancellationError {
+            // The caller went away: a row scrolled out of the lazy stack, a search replaced by a
+            // newer one. That is not the shop refusing, and reporting it as a transport failure
+            // tells the shopper something untrue about the store.
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
         } catch {
             throw StorefrontError.transport
         }
