@@ -80,22 +80,6 @@ enum BrandTokens {
         static let field = adaptive(light: Palette.field, dark: Palette.darkSurfaceRaised)
     }
 
-    /// The same roles as `UIColor`, for the UIKit surfaces SwiftUI does not style: the tab bar's
-    /// own background and its item colours.
-    enum UIKitRole {
-        /// The page background.
-        static let surface = adaptiveUIColor(light: Palette.paper, dark: Palette.darkSurface)
-        /// A raised panel: the tab bar's background.
-        static let surfaceRaised = adaptiveUIColor(light: Palette.paperSecondary, dark: Palette.darkSurfaceRaised)
-        /// Hairlines and dividers.
-        static let border = adaptiveUIColor(light: Palette.border, dark: Palette.darkBorder)
-        /// Body copy and the selected item.
-        static let textPrimary = adaptiveUIColor(light: Palette.ink, dark: Palette.darkText)
-        /// Muted copy and unselected glyphs.
-        static let textSecondary = adaptiveUIColor(light: Palette.textSecondary, dark: Palette.darkTextSecondary)
-        /// The brand green, for the selected item.
-        static let accent = UIColor(Palette.brandGreen)
-    }
 
     // MARK: - Type
 
@@ -144,14 +128,9 @@ enum BrandTokens {
 
 /// A colour that follows the interface style, built from two documented values.
 private func adaptive(light: Color, dark: Color) -> Color {
-    Color(uiColor: adaptiveUIColor(light: light, dark: dark))
-}
-
-/// The same pair as a `UIColor`, so a UIKit surface and a SwiftUI view cannot drift apart.
-private func adaptiveUIColor(light: Color, dark: Color) -> UIColor {
-    UIColor { traits in
+    Color(uiColor: UIColor { traits in
         UIColor(traits.userInterfaceStyle == .dark ? dark : light)
-    }
+    })
 }
 
 private extension Color {

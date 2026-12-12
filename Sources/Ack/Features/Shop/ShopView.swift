@@ -19,13 +19,17 @@ struct ShopView: View {
     /// The product whose sizes quick add is asking the shopper to pick. The sheet lives here, once
     /// above the grid, so a card scrolling out of view cannot take it with it.
     @State private var quickAddProduct: Product?
+    /// Taps on the Shop tab while it is already showing.
+    @Environment(TabReselection.self) private var reselection
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 16)]
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 departmentRow
+                    .id(TabTop.marker)
                 if let department = shop.selectedDepartment {
                     subcategoryRow(for: department)
                 }
@@ -58,6 +62,10 @@ struct ShopView: View {
             await shop.selectDepartment(department)
         }
         .refreshable { await shop.loadCatalogue() }
+        .onChange(of: reselection.count(for: .shop)) { _, _ in
+            withAnimation { proxy.scrollTo(TabTop.marker, anchor: .top) }
+        }
+        }
     }
 
     @ViewBuilder

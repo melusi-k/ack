@@ -1,11 +1,31 @@
 import SwiftUI
 
 /// The four tabs, as values, so the selected tab can be set from code as well as by a tap.
-enum ShopTab: Hashable {
+enum ShopTab: Hashable, CaseIterable {
     case shop
     case search
     case bag
     case account
+
+    /// What the bar writes under the icon.
+    var title: String {
+        switch self {
+        case .shop: "Shop"
+        case .search: "Search"
+        case .bag: "Bag"
+        case .account: "Account"
+        }
+    }
+
+    /// The same symbols the system bar used.
+    var symbol: String {
+        switch self {
+        case .shop: "square.grid.2x2.fill"
+        case .search: "magnifyingglass"
+        case .bag: "bag.fill"
+        case .account: "person.crop.circle"
+        }
+    }
 }
 
 struct ContentView: View {
@@ -21,6 +41,8 @@ struct ContentView: View {
     @State private var navigation = ShopNavigationModel()
     /// Which tab is on screen. Held here so a capture launch can open the Account tab without a tap.
     @State private var selectedTab: ShopTab = .shop
+    /// Taps on the tab that is already showing, so its list can scroll back to the top.
+    @State private var reselection = TabReselection()
 
     #if DEBUG
     @State private var isCapturingBag = false
@@ -45,25 +67,29 @@ struct ContentView: View {
                             }
                         }
                 }
+                .toolbar(.hidden, for: .tabBar)
             }
             Tab("Search", systemImage: "magnifyingglass", value: ShopTab.search) {
                 SearchView()
+                    .toolbar(.hidden, for: .tabBar)
             }
             Tab("Bag", systemImage: "bag.fill", value: ShopTab.bag) {
                 BagView()
-                    .badge(shop.bagCount)
+                    .toolbar(.hidden, for: .tabBar)
             }
             Tab("Account", systemImage: "person.crop.circle", value: ShopTab.account) {
                 AccountView()
+                    .toolbar(.hidden, for: .tabBar)
             }
         }
-        // The tab bar's own appearance, set on the live bar: the floating bar is glass and does
-        // not take a colour from SwiftUI's toolbar modifiers.
-        .background {
-            TabBarAppearanceReader()
-                .frame(width: 0, height: 0)
-                .allowsHitTesting(false)
+        // The system bar is hidden in each tab above; this is the app's own, so it carries the
+        // app's surface and colours instead of glass.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            AckTabBar(selection: $selectedTab, bagCount: shop.bagCount) { tab in
+                reselection.reselect(tab)
+            }
         }
+        .environment(reselection)
         .environment(navigation)
         .sheet(isPresented: Bindable(navigation).isDrawerPresented) {
             ShopDrawer(navigation: navigation)
