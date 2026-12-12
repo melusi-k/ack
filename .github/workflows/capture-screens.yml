@@ -1,9 +1,11 @@
 name: Capture the app's screens
 
-# Four screenshots of the app as it ships: the home feed, the catalogue inside a department, a
-# product page, and the bag. A simulator cannot be tapped from a workflow, so each screen is opened
-# by a DEBUG launch argument instead: `-captureDepartment <handle>`, `-captureProduct <handle>` and
-# `-captureBag`. With no argument the app behaves exactly as it does for a person.
+# Seven screenshots of the app as it ships: the home feed, the catalogue inside a department, a
+# product page, the bag, the shop drawer open, the Account tab, and the Saved grid filled. A
+# simulator cannot be tapped from a workflow, so each screen is opened by a DEBUG launch argument
+# instead: `-captureDepartment <handle>`, `-captureProduct <handle>`, `-captureBag`,
+# `-captureDrawer`, `-captureSaved` and `-captureSavedGrid`. With no argument the app behaves
+# exactly as it does for a person.
 #
 # Run it by hand. It writes the images to the `screens` branch and never touches the branch under
 # test.
@@ -115,6 +117,12 @@ jobs:
           shoot product 20 $PRODUCT_ARGS
           # The bag with one real product in it.
           shoot bag 15 -captureBag
+          # The drawer open: the nine departments, then the five curated shops.
+          shoot drawer 25 -captureDrawer
+          # The Account tab: Saved with a count, then the store's four service pages.
+          shoot account 25 -captureSaved
+          # The Saved grid, filled from the catalogue the app loaded.
+          shoot saved 30 -captureSaved -captureSavedGrid
 
           cd shots
           git init -q
