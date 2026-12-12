@@ -121,6 +121,9 @@ struct SearchLoadingTests {
 
     @Test func aFailedSearchSaysWhyAndKeepsNothing() async {
         let store = ShopStore(client: FailingSearchClient())
+        // A search has to be a search: an empty box with no filter sends no request, so the failure
+        // path needs words to fail on.
+        store.searchText = "denim"
 
         await store.search()
 
