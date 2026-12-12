@@ -90,23 +90,24 @@ final class ShopStore {
     /// that size rather than the ones a page of products happened to contain.
     private(set) var sizeAnsweredByStore: Bool = false
 
-    /// The line above the search results: how many, and what the search actually covered. It never
-    /// claims more of the catalogue than was read.
+    /// The line above the search results. It counts what is on screen, in both states, and says "so
+    /// far" whenever the shop has more pages the shopper has not asked for yet. A page total is never
+    /// presented as the number of results.
     var searchResultsLine: String {
         let count = searchResults.count
         let products = count == 1 ? "1 product" : "\(count) products"
-        guard filter.sizes.isEmpty == false else { return products }
-        if sizeAnsweredByStore, filter.sizes.count == 1, let size = filter.sizes.first {
-            // The shop filtered by size, so nothing here is a check on a page. Whether these are all
-            // of them depends on the shop having no more pages, which is a separate fact.
-            return searchedWholeResultSet
-                ? "\(products) in size \(size). That is every match the shop has."
-                : "\(products) in size \(size)."
+        let sizeClause = filter.sizes.count == 1 ? " in size \(filter.sizes.first ?? "")" : ""
+        let hasMore = searchCursor != nil
+        var line = "\(products)\(sizeClause)"
+        if hasMore {
+            line += " so far"
         }
-        if searchedWholeResultSet {
-            return "\(products). Size was checked across every result the shop has for these words."
+        // A size the shop could not answer was checked on the products that came back, so the line says
+        // how many products that check covered whenever the whole result set has not been read.
+        if filter.sizes.isEmpty == false, sizeAnsweredByStore == false, searchedWholeResultSet == false {
+            line += ". Size was checked on the first \(searchedProductLimit) products the shop returned, not the whole catalogue"
         }
-        return "\(products). Size was checked on the first \(searchedProductLimit) products the shop returned, not the whole catalogue."
+        return line + "."
     }
 
     #if DEBUG

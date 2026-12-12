@@ -119,7 +119,7 @@ struct SizeFilterPagingTests {
 
         await store.search()
 
-        #expect(store.searchResultsLine == "1 product in size M.")
+        #expect(store.searchResultsLine == "1 product in size M so far.")
     }
 
     /// When the shop's page was the last one, the line may say so.
@@ -131,7 +131,29 @@ struct SizeFilterPagingTests {
 
         await store.search()
 
-        #expect(store.searchResultsLine == "1 product in size M. That is every match the shop has.")
+        #expect(store.searchResultsLine == "1 product in size M.")
+    }
+
+    /// A plain search counts what is on screen and says so while the shop has more, so a page total is
+    /// never read as the number of results.
+    @Test func aPlainSearchSaysSoFarWhileThereAreMorePages() async {
+        let client = PagedSearchClient(pages: [[product(id: "a", size: "M", inStock: true)]], endless: true)
+        let store = ShopStore(client: client)
+        store.searchText = "tights"
+
+        await store.search()
+
+        #expect(store.searchResultsLine == "1 product so far.")
+    }
+
+    @Test func aPlainSearchWithNothingLeftCountsTheWholeSet() async {
+        let client = PagedSearchClient(pages: [[product(id: "a", size: "M", inStock: true)]])
+        let store = ShopStore(client: client)
+        store.searchText = "tights"
+
+        await store.search()
+
+        #expect(store.searchResultsLine == "1 product.")
     }
 
     /// The filter the shop is handed: one variant option, named the way the app reads a size.
