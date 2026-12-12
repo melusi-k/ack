@@ -143,7 +143,7 @@ struct SearchLoadingTests {
         #expect(store.searchResults.allSatisfy { $0.hasStock(in: ["S"]) })
     }
 
-    @Test func clearingFiltersRunsTheSearchAgain() async {
+    @Test func clearingTheFiltersLeavesTheScreenIdleWhenNothingIsTyped() async {
         let store = ShopStore(client: FixtureStorefrontClient())
         store.filter.inStockOnly = true
         store.filter.priceRange = PriceRange(minimum: 0, maximum: 10)
@@ -152,8 +152,26 @@ struct SearchLoadingTests {
 
         await store.clearFilters()
 
+        // With no words and no filter left there is nothing to search for, so the screen goes back to
+        // its idle state instead of asking the store for the whole catalogue.
         #expect(store.filter.isClear)
-        #expect(store.searchResults.isEmpty == false)
+        #expect(store.searchState == .idle)
+        #expect(store.searchResults.isEmpty)
+    }
+
+    @Test func clearingTheFiltersRunsTheSearchAgainWhenThereAreWords() async {
+        let recorder = SearchRecorder()
+        let store = ShopStore(client: RecordingSearchClient(recorder: recorder, page: .empty))
+        store.searchText = "denim"
+        store.filter.inStockOnly = true
+        await store.search()
+        #expect(recorder.filter?.inStockOnly == true)
+
+        await store.clearFilters()
+
+        #expect(store.filter.isClear)
+        #expect(recorder.filter?.inStockOnly == false)
+        #expect(recorder.text == "denim")
     }
 
     @Test func theChosenOrderSurvivesANewSearch() async {
