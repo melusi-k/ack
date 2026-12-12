@@ -18,32 +18,29 @@ struct CatalogueTests {
         #expect(store.visibleProducts.map(\.id) == ["2"])
     }
 
-    @Test func searchIgnoresCaseAndSurroundingSpaces() {
+    /// The search field lives on the Search tab, and it used to filter the catalogue as well. Words
+    /// left in it emptied every department and every shop, with no search box on screen to explain
+    /// why, so a live shop looked broken. The catalogue is not a search result.
+    @Test func theSearchFieldDoesNotFilterTheCatalogue() {
         let store = ShopStore(products: catalogue)
 
         store.searchText = "  DRESS "
 
-        #expect(store.visibleProducts.map(\.id) == ["1"])
+        #expect(store.visibleProducts.count == 3)
     }
 
-    @Test func searchAndCollectionCombine() {
+    @Test func aCollectionStillFiltersTheGridWhileSearchHoldsWords() {
         let store = ShopStore(products: catalogue)
 
         store.selectedCollection = .kids
-        store.searchText = "hoodie"
-
-        #expect(store.visibleProducts.map(\.id) == ["3"])
-
         store.searchText = "dress"
 
-        #expect(store.visibleProducts.isEmpty)
+        #expect(store.visibleProducts.map(\.id) == ["3"])
     }
 
-    @Test func clearingTheSearchShowsTheWholeCollection() {
+    @Test func wordsThatMatchNothingLeaveTheCatalogueAlone() {
         let store = ShopStore(products: catalogue)
         store.searchText = "nothing matches this"
-
-        store.searchText = ""
 
         #expect(store.visibleProducts.count == 3)
     }

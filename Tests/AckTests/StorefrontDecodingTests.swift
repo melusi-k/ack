@@ -103,6 +103,22 @@ struct StorefrontDecodingTests {
         #expect(page.endCursor == nil)
     }
 
+    /// The store answers 200 with an `errors` array for a bad query, a throttled call or a field this
+    /// API version does not have. Read as data, that body is a page with no products, which is how a
+    /// live shop showed an empty shelf while the store was refusing every request.
+    @Test func aGraphQLErrorIsReadFromTheBodyRatherThanAsAnEmptyPage() {
+        let json = #"{"errors":[{"message":"Field 'featuredImage' doesn't exist on type 'Product'"}]}"#
+
+        #expect(
+            ShopifyStorefrontClient.graphQLErrorMessage(in: Data(json.utf8))
+                == "Field 'featuredImage' doesn't exist on type 'Product'"
+        )
+    }
+
+    @Test func aBodyWithNoErrorsHasNoGraphQLMessage() {
+        #expect(ShopifyStorefrontClient.graphQLErrorMessage(in: pagePayload()) == nil)
+    }
+
     @Test func dropsAProductPricedInAnotherCurrency() throws {
         let page = try ShopifyStorefrontClient.decodeProductPage(pagePayload(currency: "USD"), queriedHandle: "womenswear")
 

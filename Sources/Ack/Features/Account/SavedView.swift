@@ -10,14 +10,14 @@ struct SavedView: View {
         ScrollView {
             if wishlist.isEmpty {
                 ContentUnavailableView(
-                    "Nothing saved yet",
+                    "Nothing on your wishlist yet",
                     systemImage: "heart",
-                    description: Text("Tap the heart on a product to keep it here. Saved products stay on this phone only.")
+                    description: Text("Tap the heart on a product to keep it here. Your wishlist stays on this phone only.")
                 )
                 .padding(.top, 48)
             } else {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("On this phone only. Saved here, not to an account, so deleting the app deletes them.")
+                    Text("On this phone only. Kept here, not on an account, so deleting the app deletes it.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal)
@@ -42,7 +42,7 @@ struct SavedView: View {
                 .padding(.vertical)
             }
         }
-        .navigationTitle("Saved")
+        .navigationTitle("Wishlist")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

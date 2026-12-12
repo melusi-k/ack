@@ -22,7 +22,7 @@ struct SaveHeartButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(isSaved ? "Remove \(product.title) from saved" : "Save \(product.title)")
+        .accessibilityLabel(isSaved ? "Remove \(product.title) from your wishlist" : "Add \(product.title) to your wishlist")
         .accessibilityAddTraits(isSaved ? .isSelected : [])
     }
 

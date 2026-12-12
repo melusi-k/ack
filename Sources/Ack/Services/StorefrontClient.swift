@@ -3,6 +3,8 @@ import Foundation
 enum StorefrontError: Error, Equatable {
     case notConfigured
     case transport
+    /// The store answered, but with a GraphQL error rather than data.
+    case graphQL(String)
     case decoding
 }
 
@@ -150,7 +152,13 @@ struct ShopifyStorefrontClient: StorefrontClient {
         request.httpBody = body
 
         do {
-            let (data, _) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await URLSession.shared.data(for: request)
+            if let http = response as? HTTPURLResponse, http.statusCode >= 400 {
+                throw StorefrontError.graphQL("The store answered HTTP \(http.statusCode).")
+            }
+            if let failure = Self.graphQLErrorMessage(in: data) {
+                throw StorefrontError.graphQL(failure)
+            }
             return data
         } catch is CancellationError {
             // The caller went away: a row scrolled out of the lazy stack, a search replaced by a
@@ -159,9 +167,26 @@ struct ShopifyStorefrontClient: StorefrontClient {
             throw CancellationError()
         } catch let error as URLError where error.code == .cancelled {
             throw CancellationError()
+        } catch let error as StorefrontError {
+            throw error
         } catch {
             throw StorefrontError.transport
         }
+    }
+
+    /// The first message in a GraphQL `errors` array, if the body carries one. The store answers 200
+    /// with an errors array for a bad query, a throttled call or a field this API version does not
+    /// have, and reading that body as if it were products is how an empty grid hides a failure.
+    static func graphQLErrorMessage(in data: Data) -> String? {
+        guard
+            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let errors = object["errors"] as? [[String: Any]],
+            let first = errors.first,
+            let message = first["message"] as? String
+        else {
+            return nil
+        }
+        return message
     }
 
     /// Decodes a collections response body. Kept separate from the request so the payload contract
@@ -191,6 +216,10 @@ struct ShopifyStorefrontClient: StorefrontClient {
             guard let connection = response.data.products ?? response.data.collection?.products else {
                 return queriedHandle.map { ProductPage.missing(collection: $0) } ?? .empty
             }
+            // A product the app cannot turn into a model is dropped, not fatal: a product priced in
+            // a currency this shop does not trade in is skipped on purpose, and one unsupported
+            // product should not take the page with it. A body that cannot be read at all is a
+            // decoding error, and the shop reports it as a failure rather than an empty shelf.
             let products = connection.nodes.compactMap { node in
                 Product(storefront: node, collectionHandle: queriedHandle)
             }
@@ -199,6 +228,8 @@ struct ShopifyStorefrontClient: StorefrontClient {
                 hasNextPage: connection.pageInfo.hasNextPage,
                 endCursor: connection.pageInfo.endCursor
             )
+        } catch let error as StorefrontError {
+            throw error
         } catch {
             throw StorefrontError.decoding
         }
