@@ -6,14 +6,22 @@ import SwiftUI
 /// the tab says so once, plainly, instead of showing a guest placeholder that looks like a broken
 /// account. What it does carry is real: the saved products, and four rows that open the store's own
 /// pages for delivery, returns, stores and contact.
+/// Where the Account tab can go. One case today, because the tab has one screen of its own behind
+/// it: the saved products.
+enum AccountRoute: Hashable {
+    case saved
+}
+
 struct AccountView: View {
     @Environment(WishlistStore.self) private var wishlist
 
     /// The service page on screen, if any. Held as state so the sheet opens from a row tap.
     @State private var openService: AccountService?
+    /// What is pushed on top of the tab. Held here so a capture launch can open the Saved grid.
+    @State private var path = NavigationPath()
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 saved
 
@@ -56,6 +64,15 @@ struct AccountView: View {
                 }
             }
             .navigationTitle("Account")
+            .navigationDestination(for: AccountRoute.self) { route in
+                switch route {
+                case .saved:
+                    SavedView()
+                }
+            }
+            #if DEBUG
+            .task { await openSavedGridForCapture() }
+            #endif
             .sheet(item: $openService) { service in
                 if let url = service.url {
                     StorePageView(url: url)
@@ -67,9 +84,7 @@ struct AccountView: View {
 
     private var saved: some View {
         Section {
-            NavigationLink {
-                SavedView()
-            } label: {
+            NavigationLink(value: AccountRoute.saved) {
                 LabeledContent {
                     Text(wishlist.isEmpty ? "Empty" : "\(wishlist.count) saved")
                 } label: {
@@ -80,6 +95,17 @@ struct AccountView: View {
             Text("Saved products live on this phone only. There is no account to keep them, so deleting the app deletes them.")
         }
     }
+
+    #if DEBUG
+    /// A hook for capturing the Saved grid on CI: launched with `-captureSavedGrid`, the app pushes
+    /// the grid once the tab has drawn. Debug builds only, and with the argument absent nothing
+    /// happens.
+    private func openSavedGridForCapture() async {
+        guard ProcessInfo.processInfo.arguments.contains("-captureSavedGrid") else { return }
+        try? await Task.sleep(for: .seconds(4))
+        path.append(AccountRoute.saved)
+    }
+    #endif
 }
 
 #Preview {
