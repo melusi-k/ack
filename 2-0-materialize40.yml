@@ -1,0 +1,47 @@
+name: Materialize the size filter capture hooks payload
+
+# Unpacks the payload tarball uploaded next to this file, then commits the result to this branch.
+# Every later push re-runs this job, so it globs for its tarball and does nothing when it is gone.
+
+on:
+  push:
+    branches:
+      - m/19-size-filter
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  materialize:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Unpack the payload over the tree, when it is there
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          tarballs=(*payload40.tar.gz .github/workflows/*payload40.tar.gz)
+          if [ ${#tarballs[@]} -eq 0 ]; then
+            echo "No payload in this push; nothing to unpack."
+            exit 0
+          fi
+          tar -xzf "${tarballs[0]}"
+          git status --porcelain
+
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name "ack build agent"
+          git config user.email "ack-build-agent@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "The tree already matches the payload; nothing to commit."
+            exit 0
+          fi
+          git commit -m "Size filter: add the capture hooks that photograph what the search read"
+          git push origin HEAD:m/19-size-filter
