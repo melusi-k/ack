@@ -153,7 +153,8 @@ struct ShopView: View {
     /// A hook for capturing the size choice on CI: launched with `-captureQuickAddSize`, the grid
     /// opens the choice for the first product that has one, because a capture cannot tap a card.
     /// Debug builds only, and with the argument absent nothing opens on its own.
-    private func openSizeChoiceForCapture() {
+    @MainActor
+    private func openSizeChoiceForCapture() async {
         #if DEBUG
         guard ProcessInfo.processInfo.arguments.contains("-captureQuickAddSize") else { return }
         for _ in 0..<25 {
