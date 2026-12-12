@@ -200,6 +200,11 @@ struct ContentView: View {
             selectedTab = .shop
         case "search":
             selectedTab = .search
+            if let size = ProcessInfo.processInfo.captureSize {
+                // A capture of the size filter: the size is chosen before the search runs, the way a
+                // shopper picks it from the filter sheet. Debug builds only.
+                shop.filter.toggleSize(size)
+            }
             if let words = ProcessInfo.processInfo.captureSearchText {
                 shop.searchText = words
                 await shop.search()
@@ -339,6 +344,17 @@ private extension ProcessInfo {
     var captureTab: String? {
         guard
             let index = arguments.firstIndex(of: "-captureTab"),
+            arguments.index(after: index) < arguments.endIndex
+        else {
+            return nil
+        }
+        return arguments[arguments.index(after: index)]
+    }
+
+    /// The size given as `-captureSize <size>` on the command line, if any.
+    var captureSize: String? {
+        guard
+            let index = arguments.firstIndex(of: "-captureSize"),
             arguments.index(after: index) < arguments.endIndex
         else {
             return nil

@@ -34,6 +34,10 @@ final class ShopStore {
     /// What a search asks for when a size filter is on, since the size is checked on what arrives.
     static let sizeFilteredPageSize = 60
 
+    /// How many store pages a size-filtered search may ask for before it stops and says how far it
+    /// got. One narrow size must not page the whole shop, and the screen has to be honest either way.
+    static let sizeFilterPageBudget = 3
+
     private(set) var products: [Product]
     private(set) var collections: [StorefrontCollection]
     private(set) var bag: [BagLine] = []
@@ -77,6 +81,17 @@ final class ShopStore {
     /// How many products the current search asked the store for. A size filter is checked on these,
     /// so the screen can say what the check covered.
     private(set) var searchedProductLimit: Int = 0
+
+    /// True when a size-filtered search reached the end of the store's results, so the screen can say
+    /// the size was checked across all of them rather than on the first page.
+    private(set) var searchedWholeResultSet: Bool = false
+
+    #if DEBUG
+    /// What the last size-filtered search asked the store for and how it ended. Debug builds only: a
+    /// capture photographs it, so a screenshot of a size search carries the proof that the search read
+    /// past the first page rather than a claim that it did.
+    private(set) var lastSearchScanNote: String = ""
+    #endif
     private var searchCursor: String?
 
     init(
@@ -238,39 +253,101 @@ final class ShopStore {
         guard words.isEmpty == false || filter.isClear == false else {
             searchResults = []
             searchCursor = nil
+            searchedProductLimit = 0
+            searchedWholeResultSet = false
             searchState = .idle
             return
         }
 
         guard let client else {
+            // The bundled sample is all there is, so the whole of it was checked.
             searchResults = Product.fixtureCatalogue
                 .filter { filter.matches($0) }
                 .filter { matchesQuery($0) }
                 .ordered(by: filter.sort)
             searchCursor = nil
+            searchedProductLimit = Product.fixtureCatalogue.count
+            searchedWholeResultSet = true
             searchState = .results
             return
         }
 
         searchState = .searching
-        searchedProductLimit = firstPageSize
         do {
-            let page = try await client.searchProducts(
+            let result = try await matchingProducts(
+                client: client,
                 text: words,
-                filter: filter,
-                first: firstPageSize,
-                after: nil
+                after: nil,
+                wanted: Self.searchPageSize
             )
-            // The store answers the words, the collection, the price and the availability. Size is
-            // checked here, because the product query has no term for a size that is in stock.
-            searchResults = page.products.filter { filter.matches($0) }
-            searchCursor = page.hasNextPage ? page.endCursor : nil
+            searchResults = result.products
+            searchCursor = result.cursor
+            searchedProductLimit = result.scanned
+            searchedWholeResultSet = result.reachedEnd
+            #if DEBUG
+            lastSearchScanNote = Self.scanNote(
+                pages: result.pages,
+                scanned: result.scanned,
+                reachedEnd: result.reachedEnd
+            )
+            #endif
             searchState = .results
         } catch {
             searchCursor = nil
             searchResults = []
             searchState = .failed(Self.message(for: error))
         }
+    }
+
+    #if DEBUG
+    /// The line a capture shows under the results: what the search asked the store for.
+    static func scanNote(pages: Int, scanned: Int, reachedEnd: Bool) -> String {
+        let asked = pages == 1 ? "1 page" : "\(pages) pages"
+        let end = reachedEnd ? "the store had no more" : "the page budget ran out"
+        return "Debug: asked the store for \(asked), read \(scanned) products, \(end)."
+    }
+    #endif
+
+    /// Asks the store for pages until `wanted` products survive the filter, the store runs out of
+    /// results, or the page budget is spent.
+    ///
+    /// The store answers the words, the collection, the price and the availability itself. Size is
+    /// not a search term: the Storefront product query cannot ask for "a variant of this size that is
+    /// in stock", so a size is matched here. One page of results is not enough to answer that
+    /// question, which is why a size-filtered search reads on until it has an answer or runs out.
+    private func matchingProducts(
+        client: any StorefrontClient,
+        text: String,
+        after cursor: String?,
+        wanted: Int
+    ) async throws -> (products: [Product], cursor: String?, reachedEnd: Bool, scanned: Int, pages: Int) {
+        var matches: [Product] = []
+        var cursor = cursor
+        var scanned = 0
+        var reachedEnd = false
+        var pages = 0
+        let budget = filter.sizes.isEmpty ? 1 : Self.sizeFilterPageBudget
+
+        while pages < budget {
+            let page = try await client.searchProducts(
+                text: text,
+                filter: filter,
+                first: firstPageSize,
+                after: cursor
+            )
+            scanned += page.products.count
+            matches.append(contentsOf: page.products.filter { filter.matches($0) })
+            cursor = page.hasNextPage ? page.endCursor : nil
+            pages += 1
+            if cursor == nil {
+                reachedEnd = true
+                break
+            }
+            if matches.count >= wanted {
+                break
+            }
+        }
+        return (matches, cursor, reachedEnd, scanned, pages)
     }
 
     /// How many products to ask for first: more when a size filter will be checked here.
@@ -282,17 +359,24 @@ final class ShopStore {
     func loadMoreSearchResults() async {
         guard let client, let cursor = searchCursor else { return }
         do {
-            let page = try await client.searchProducts(
+            let result = try await matchingProducts(
+                client: client,
                 text: searchText.trimmingCharacters(in: .whitespacesAndNewlines),
-                filter: filter,
-                first: firstPageSize,
-                after: cursor
+                after: cursor,
+                wanted: Self.searchPageSize
             )
             let known = Set(searchResults.map(\.id))
-            searchResults.append(
-                contentsOf: page.products.filter { filter.matches($0) && known.contains($0.id) == false }
+            searchResults.append(contentsOf: result.products.filter { known.contains($0.id) == false })
+            searchCursor = result.cursor
+            searchedProductLimit += result.scanned
+            searchedWholeResultSet = result.reachedEnd
+            #if DEBUG
+            lastSearchScanNote = Self.scanNote(
+                pages: result.pages,
+                scanned: searchedProductLimit,
+                reachedEnd: result.reachedEnd
             )
-            searchCursor = page.hasNextPage ? page.endCursor : nil
+            #endif
         } catch {
             searchCursor = nil
             searchState = .failed(Self.message(for: error))

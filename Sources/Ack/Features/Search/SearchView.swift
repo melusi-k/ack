@@ -86,6 +86,13 @@ struct SearchView: View {
                         .id(TabTop.marker)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    #if DEBUG
+                    if shop.lastSearchScanNote.isEmpty == false {
+                        Text(shop.lastSearchScanNote)
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
+                    #endif
                     ForEach(shop.searchResults) { product in
                         NavigationLink(value: product) {
                             SearchResultRow(product: product)
@@ -112,6 +119,9 @@ struct SearchView: View {
         let count = shop.searchResults.count
         let products = count == 1 ? "1 product" : "\(count) products"
         guard shop.filter.sizes.isEmpty == false else { return products }
+        if shop.searchedWholeResultSet {
+            return "\(products). Size was checked across every result the shop has for these words."
+        }
         return "\(products). Size was checked on the first \(shop.searchedProductLimit) products the shop returned, not the whole catalogue."
     }
 
