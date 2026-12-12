@@ -16,6 +16,10 @@ struct ShopView: View {
     }
     @State private var openedInitialDepartment = false
 
+    /// The product whose sizes quick add is asking the shopper to pick. The sheet lives here, once
+    /// above the grid, so a card scrolling out of view cannot take it with it.
+    @State private var quickAddProduct: Product?
+
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 16)]
 
     var body: some View {
@@ -107,8 +111,10 @@ struct ShopView: View {
 
                         // Quick add is beside the link for the same reason: adding a product must
                         // not also open its page.
-                        QuickAddControl(product: product)
-                            .padding(.leading, 2)
+                        QuickAddControl(product: product) { chosen in
+                            quickAddProduct = chosen
+                        }
+                        .padding(.leading, 2)
                     }
                 }
             }
@@ -122,6 +128,43 @@ struct ShopView: View {
                 .padding(.vertical, 8)
             }
         }
+        .confirmationDialog(
+            "Choose a size",
+            isPresented: Binding(
+                get: { quickAddProduct != nil },
+                set: { if $0 == false { quickAddProduct = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: quickAddProduct
+        ) { product in
+            ForEach(QuickAdd.forProduct(product).sizeChoices, id: \.self) { size in
+                Button(size) {
+                    shop.add(product, size: size)
+                    quickAddProduct = nil
+                }
+            }
+            Button("Cancel", role: .cancel) { quickAddProduct = nil }
+        } message: { product in
+            Text("\(product.title) comes in more than one size.")
+        }
+        .task { openSizeChoiceForCapture() }
+    }
+
+    /// A hook for capturing the size choice on CI: launched with `-captureQuickAddSize`, the grid
+    /// opens the choice for the first product that has one, because a capture cannot tap a card.
+    /// Debug builds only, and with the argument absent nothing opens on its own.
+    private func openSizeChoiceForCapture() {
+        #if DEBUG
+        guard ProcessInfo.processInfo.arguments.contains("-captureQuickAddSize") else { return }
+        for _ in 0..<25 {
+            if let product = shop.visibleProducts.first(where: { QuickAdd.forProduct($0).asksForSize }) {
+                try? await Task.sleep(for: .seconds(2))
+                quickAddProduct = product
+                return
+            }
+            try? await Task.sleep(for: .seconds(1))
+        }
+        #endif
     }
 
     private func failureView(_ message: String) -> some View {

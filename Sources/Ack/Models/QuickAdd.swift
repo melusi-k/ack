@@ -39,4 +39,10 @@ enum QuickAdd: Equatable {
         if case .chooseSize = self { return true }
         return false
     }
+
+    /// The sizes to put to the shopper, or none when this product has nothing to choose.
+    var sizeChoices: [String] {
+        if case let .chooseSize(sizes) = self { return sizes }
+        return []
+    }
 }
