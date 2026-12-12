@@ -1,0 +1,104 @@
+import Foundation
+import Testing
+@testable import Ack
+
+/// A storefront whose search answers from a list of pages, so a test can put a matching product on a
+/// later page than the first and see whether the search finds it.
+private struct PagedSearchClient: StorefrontClient, @unchecked Sendable {
+    /// One entry per page, in order.
+    var pages: [[Product]]
+    /// True when the last page still claims another one, so the search keeps asking.
+    var endless: Bool = false
+    let recorder = PageRecorder()
+
+    func collections(first: Int) async throws -> [StorefrontCollection] { [] }
+
+    func products(inCollection handle: String?, first: Int, after: String?) async throws -> ProductPage { .empty }
+
+    func searchProducts(text: String, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage {
+        let index = recorder.next()
+        let products = index < pages.count ? pages[index] : []
+        let hasNext = endless || index + 1 < pages.count
+        return ProductPage(products: products, hasNextPage: hasNext, endCursor: hasNext ? "cursor-\(index)" : nil)
+    }
+}
+
+/// Counts the pages a search asked for.
+private final class PageRecorder: @unchecked Sendable {
+    private var count = 0
+    private let lock = NSLock()
+
+    func next() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        let current = count
+        count += 1
+        return current
+    }
+
+    var pagesAskedFor: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return count
+    }
+}
+
+@MainActor
+struct SizeFilterPagingTests {
+    /// The point of the issue: a product whose size is in stock on a later page must be found, not
+    /// missed because it was not on the first page the store returned.
+    @Test func aSizeMatchOnALaterPageIsFound() async {
+        let matching = product(id: "later", size: "8", inStock: true)
+        let client = PagedSearchClient(pages: [
+            [product(id: "first", size: "8", inStock: false)],
+            [matching]
+        ])
+        let store = ShopStore(client: client)
+        store.searchText = "jeans"
+        store.filter.toggleSize("8")
+
+        await store.search()
+
+        #expect(store.searchResults.map(\.id) == ["later"])
+        #expect(store.searchedWholeResultSet, "the search reached the end of the store's results")
+    }
+
+    /// A search with no size filter asks for one page only: there is nothing to check here.
+    @Test func aSearchWithoutASizeFilterAsksForOnePage() async {
+        let client = PagedSearchClient(pages: [[product(id: "a", size: "8", inStock: true)]])
+        let store = ShopStore(client: client)
+        store.searchText = "jeans"
+
+        await store.search()
+
+        #expect(client.recorder.pagesAskedFor == 1)
+        #expect(store.searchResults.count == 1)
+    }
+
+    /// When the shop has more results than the budget allows, the screen must not claim the whole
+    /// catalogue was checked.
+    @Test func aSearchThatRunsOutOfBudgetSaysHowFarItGot() async {
+        let client = PagedSearchClient(pages: [[]], endless: true)
+        let store = ShopStore(client: client)
+        store.searchText = "jeans"
+        store.filter.toggleSize("8")
+
+        await store.search()
+
+        #expect(store.searchedWholeResultSet == false)
+        #expect(client.recorder.pagesAskedFor == ShopStore.sizeFilterPageBudget)
+        #expect(store.searchedProductLimit == 0)
+    }
+
+    private func product(id: String, size: String, inStock: Bool) -> Product {
+        Product(
+            id: id,
+            handle: "handle-\(id)",
+            title: "Product \(id)",
+            collection: .womenswear,
+            price: 100,
+            sizes: [size],
+            variants: [ProductVariant(id: "\(id)-v", size: size, isAvailable: inStock)]
+        )
+    }
+}
