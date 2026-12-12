@@ -122,6 +122,8 @@ jobs:
           # Two departments a device reported empty, photographed on the live path.
           shoot kids 25 -captureDepartment kids
           shoot connect 25 -captureDepartment connect
+          # The same department with words left in the search field, which used to empty it.
+          shoot kids-search 25 -captureDepartment kids -captureSearchText tights
           # One product's page.
           # shellcheck disable=SC2086
           shoot product 20 $PRODUCT_ARGS
