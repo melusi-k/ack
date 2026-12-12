@@ -86,13 +86,13 @@ struct AccountView: View {
         Section {
             NavigationLink(value: AccountRoute.saved) {
                 LabeledContent {
-                    Text(wishlist.isEmpty ? "Empty" : "\(wishlist.count) saved")
+                    Text(wishlist.isEmpty ? "Empty" : "\(wishlist.count) in wishlist")
                 } label: {
-                    Label("Saved", systemImage: "heart")
+                    Label("Wishlist", systemImage: "heart")
                 }
             }
         } footer: {
-            Text("Saved products live on this phone only. There is no account to keep them, so deleting the app deletes them.")
+            Text("Your wishlist lives on this phone only. There is no account to keep it, so deleting the app deletes it.")
         }
     }
 

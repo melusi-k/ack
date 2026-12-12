@@ -42,6 +42,21 @@ final class ShopStore {
     /// True when what is on screen is the bundled sample rather than the live store.
     let isSampleCatalogue: Bool
 
+    #if DEBUG
+    /// What the last catalogue load asked for and what came back. Debug builds only: the capture
+    /// workflow photographs it, so a screenshot of an empty grid says why it is empty.
+    var lastCatalogueNote: String = ""
+
+    /// The note as the screen shows it. The words in the search field belong in the sentence, because
+    /// they are what used to empty this grid: a shot of a full shelf says nothing on its own about a
+    /// search field holding "tights" unless the note says so.
+    var captureCatalogueNote: String {
+        let words = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard words.isEmpty == false else { return lastCatalogueNote }
+        return "\(lastCatalogueNote), with \"\(words)\" in the search field"
+    }
+    #endif
+
     var searchText: String = ""
     /// The department the shopper is in, from the site's own nav. Nil is the whole shop.
     private(set) var selectedDepartment: ShopDepartment?
@@ -93,16 +108,19 @@ final class ShopStore {
         set { selectedCollectionHandle = newValue?.rawValue }
     }
 
-    /// Products matching the selected collection, the open shop's rule, and the current search text.
+    /// Products matching the selected collection and the open shop's rule.
+    ///
+    /// Deliberately not the search text. The search field lives on the Search tab and writes
+    /// `searchText`, which the search screen reads; filtering the catalogue by it as well meant that
+    /// anything left in that field emptied every department and every shop, with no search box on
+    /// screen to explain why. A catalogue screen shows what the store sent for it.
     var visibleProducts: [Product] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        return products.filter { product in
+        products.filter { product in
             let matchesRule = activeRule?.matches(product) ?? true
             let matchesCollection = selectedCollectionHandle.map { handle in
                 product.collectionHandles.contains(handle)
             } ?? true
-            let matchesQuery = query.isEmpty || product.title.localizedCaseInsensitiveContains(query)
-            return matchesRule && matchesCollection && matchesQuery
+            return matchesRule && matchesCollection
         }
     }
 
@@ -114,6 +132,9 @@ final class ShopStore {
     func loadCatalogue() async {
         guard let client else {
             catalogueState = .loaded
+            #if DEBUG
+            lastCatalogueNote = "no store connection: showing the sample catalogue"
+            #endif
             return
         }
 
@@ -129,9 +150,15 @@ final class ShopStore {
             products = page.products
             nextCursor = page.hasNextPage ? page.endCursor : nil
             catalogueState = page.collectionMissing ? .collectionUnavailable : .loaded
+            #if DEBUG
+            lastCatalogueNote = "asked for \(queryHandle ?? "the whole shop"), the store sent \(page.products.count) product(s)"
+            #endif
         } catch {
             nextCursor = nil
             catalogueState = .failed(Self.message(for: error))
+            #if DEBUG
+            lastCatalogueNote = "asked for \(queryHandle ?? "the whole shop") and failed: \(Self.message(for: error))"
+            #endif
         }
     }
 
@@ -194,6 +221,8 @@ final class ShopStore {
             return "The shop is not connected yet."
         case .transport:
             return "The shop could not be reached. Check your connection and try again."
+        case .graphQL(let detail):
+            return "The shop refused the request: \(detail)"
         case .decoding:
             return "The shop sent something this app could not read."
         }

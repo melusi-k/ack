@@ -29,6 +29,17 @@ struct ShopView: View {
                 if let department = shop.selectedDepartment {
                     subcategoryRow(for: department)
                 }
+                #if DEBUG
+                // The capture workflow photographs this line, so an empty grid in a screenshot says
+                // what the app asked the store for and what came back.
+                if shop.captureCatalogueNote.isEmpty == false {
+                    Text("Capture note: \(shop.captureCatalogueNote)")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal)
+                        .accessibilityIdentifier("capture-catalogue-note")
+                }
+                #endif
                 catalogueContent
             }
             .padding(.vertical, 8)
@@ -93,6 +104,7 @@ struct ShopView: View {
                     .foregroundStyle(.secondary)
                     .padding(.horizontal)
             }
+
 
             LazyVGrid(columns: columns, spacing: 20) {
                 ForEach(shop.visibleProducts) { product in
