@@ -46,6 +46,15 @@ final class ShopStore {
     /// What the last catalogue load asked for and what came back. Debug builds only: the capture
     /// workflow photographs it, so a screenshot of an empty grid says why it is empty.
     var lastCatalogueNote: String = ""
+
+    /// The note as the screen shows it. The words in the search field belong in the sentence, because
+    /// they are what used to empty this grid: a shot of a full shelf says nothing on its own about a
+    /// search field holding "tights" unless the note says so.
+    var captureCatalogueNote: String {
+        let words = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard words.isEmpty == false else { return lastCatalogueNote }
+        return "\(lastCatalogueNote), with \"\(words)\" in the search field"
+    }
     #endif
 
     var searchText: String = ""
