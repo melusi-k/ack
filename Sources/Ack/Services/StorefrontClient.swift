@@ -103,12 +103,27 @@ struct ShopifyStorefrontClient: StorefrontClient {
     /// The shopper's search, as a store query rather than a filter on a page that already came back.
     /// The words, the price range and the availability go to the store as search terms and the order
     /// goes as a sort key, so the store answers with the products that match, in the order asked for.
-    /// A size cannot go: the product query has no term for "a variant of this size that is in stock",
-    /// so a size is checked on what comes back, in `Product.hasStock(in:)`.
+    ///
+    /// A single size goes to the shop as a variant option filter, so the shop answers the size and the
+    /// results are every product it has in that size rather than the ones a page happened to hold.
     func searchProducts(text: String, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage {
         let query = filter.storefrontQuery(text: text)
         let sortKey = filter.sort.storefrontSortKey(isSearching: query.isEmpty == false)
         let data: Data
+        if filter.answersSizeAtStore(text: text) {
+            data = try await send(
+                StorefrontQueries.filteredSearchProducts,
+                variables: FilteredSearchVariables(
+                    query: query,
+                    first: first,
+                    after: after,
+                    sortKey: sortKey,
+                    reverse: filter.sort.isDescending,
+                    productFilters: filter.storefrontProductFilters()
+                )
+            )
+            return try Self.decodeProductPage(data, queriedHandle: nil)
+        }
         if let handle = filter.collectionHandle {
             data = try await send(
                 StorefrontQueries.collectionSearchProducts,
@@ -213,7 +228,11 @@ struct ShopifyStorefrontClient: StorefrontClient {
     static func decodeProductPage(_ data: Data, queriedHandle: String?) throws -> ProductPage {
         do {
             let response = try JSONDecoder().decode(ProductPageResponse.self, from: data)
-            guard let connection = response.data.products ?? response.data.collection?.products else {
+            guard
+                let connection = response.data.products
+                    ?? response.data.collection?.products
+                    ?? response.data.search
+            else {
                 return queriedHandle.map { ProductPage.missing(collection: $0) } ?? .empty
             }
             // A product the app cannot turn into a model is dropped, not fatal: a product priced in
@@ -264,6 +283,16 @@ private struct SearchProductsVariables: Encodable {
     let after: String?
     let sortKey: String?
     let reverse: Bool
+}
+
+/// The variables of a search the shop filters itself.
+private struct FilteredSearchVariables: Encodable {
+    let query: String
+    let first: Int
+    let after: String?
+    let sortKey: String?
+    let reverse: Bool
+    let productFilters: [StorefrontProductFilter]
 }
 
 /// The variables of a search inside one collection.
