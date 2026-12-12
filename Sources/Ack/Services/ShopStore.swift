@@ -99,16 +99,19 @@ final class ShopStore {
         set { selectedCollectionHandle = newValue?.rawValue }
     }
 
-    /// Products matching the selected collection, the open shop's rule, and the current search text.
+    /// Products matching the selected collection and the open shop's rule.
+    ///
+    /// Deliberately not the search text. The search field lives on the Search tab and writes
+    /// `searchText`, which the search screen reads; filtering the catalogue by it as well meant that
+    /// anything left in that field emptied every department and every shop, with no search box on
+    /// screen to explain why. A catalogue screen shows what the store sent for it.
     var visibleProducts: [Product] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        return products.filter { product in
+        products.filter { product in
             let matchesRule = activeRule?.matches(product) ?? true
             let matchesCollection = selectedCollectionHandle.map { handle in
                 product.collectionHandles.contains(handle)
             } ?? true
-            let matchesQuery = query.isEmpty || product.title.localizedCaseInsensitiveContains(query)
-            return matchesRule && matchesCollection && matchesQuery
+            return matchesRule && matchesCollection
         }
     }
 

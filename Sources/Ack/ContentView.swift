@@ -71,6 +71,7 @@ struct ContentView: View {
             BagView()
         }
         .task { await seedBagForCapture() }
+        .task { await seedSearchTextForCapture() }
         .task { await openDrawerForCapture() }
         .task { await seedSavedForCapture() }
         .task { await openDepartmentForCapture() }
@@ -139,6 +140,18 @@ struct ContentView: View {
         }
 
         isCapturingBag = true
+    }
+
+    /// A hook for capturing what a leftover search does to the catalogue: launched with
+    /// `-captureSearchText <words>`, the app puts those words in the search field before any
+    /// department opens. Debug builds only.
+    private func seedSearchTextForCapture() {
+        guard let index = ProcessInfo.processInfo.arguments.firstIndex(of: "-captureSearchText"),
+              ProcessInfo.processInfo.arguments.index(after: index) < ProcessInfo.processInfo.arguments.endIndex
+        else {
+            return
+        }
+        shop.searchText = ProcessInfo.processInfo.arguments[ProcessInfo.processInfo.arguments.index(after: index)]
     }
 
     /// A hook for capturing the drawer on CI: launched with `-captureDrawer`, the app opens the shop
