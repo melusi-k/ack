@@ -57,11 +57,13 @@ struct ContentView: View {
                 AccountView()
             }
         }
-        // The floating tab bar is glass, and glass takes its colour from the store's white
-        // product photography scrolling under it: on a black page it came out as a pale pill.
-        // The app owns its surfaces, so the bar gets the raised surface token instead.
-        .toolbarBackground(BrandTokens.ColorRole.surfaceRaised, for: .tabBar)
-        .toolbarBackgroundVisibility(.visible, for: .tabBar)
+        // The tab bar's own appearance, set on the live bar: the floating bar is glass and does
+        // not take a colour from SwiftUI's toolbar modifiers.
+        .background {
+            TabBarAppearanceReader()
+                .frame(width: 0, height: 0)
+                .allowsHitTesting(false)
+        }
         .environment(navigation)
         .sheet(isPresented: Bindable(navigation).isDrawerPresented) {
             ShopDrawer(navigation: navigation)

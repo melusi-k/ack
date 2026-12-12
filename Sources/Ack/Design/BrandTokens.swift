@@ -89,6 +89,8 @@ enum BrandTokens {
         static let surfaceRaised = adaptiveUIColor(light: Palette.paperSecondary, dark: Palette.darkSurfaceRaised)
         /// Hairlines and dividers.
         static let border = adaptiveUIColor(light: Palette.border, dark: Palette.darkBorder)
+        /// Body copy and the selected item.
+        static let textPrimary = adaptiveUIColor(light: Palette.ink, dark: Palette.darkText)
         /// Muted copy and unselected glyphs.
         static let textSecondary = adaptiveUIColor(light: Palette.textSecondary, dark: Palette.darkTextSecondary)
         /// The brand green, for the selected item.
