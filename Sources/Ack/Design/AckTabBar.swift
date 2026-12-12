@@ -1,3 +1,4 @@
+import Observation
 import SwiftUI
 
 /// Where a tab's scroll view starts, so tapping the tab it is already on can take it back there.
