@@ -28,6 +28,23 @@ enum BannerShape: Equatable {
     }
 }
 
+/// Which of a block's two artwork URLs belongs at a given width.
+///
+/// A banner whose desktop artwork is a wide strip usually ships a second picture for phones: the
+/// Financial Services hero is 1600 by 86 on desktop and 768 by 138 on a phone, and the store picks
+/// between them with responsive visibility classes. The app prefers the phone artwork below 768
+/// points, the width at which a landscape phone or an iPad stops being phone-shaped, and the
+/// desktop artwork at or above it. Whichever the block has, it shows something: a block with only
+/// one picture keeps that picture at every width.
+enum BannerArtwork {
+    /// Below this width a block gets the phone artwork, when it has one.
+    static let mobileBreakpoint: CGFloat = 768
+
+    static func url(desktop: URL?, mobile: URL?, width: CGFloat) -> URL? {
+        width >= mobileBreakpoint ? (desktop ?? mobile) : (mobile ?? desktop)
+    }
+}
+
 /// Banner artwork, loaded once and drawn in its own shape.
 ///
 /// Product photography is cropped to fill a tile, because a tile has a shape of its own. Banner
