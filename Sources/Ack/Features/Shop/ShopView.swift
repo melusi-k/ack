@@ -142,16 +142,26 @@ struct ShopView: View {
     /// would photograph the same number of products. A size only counts when a variant of it has stock
     /// left, so the capture cannot narrow by a size the department only lists.
     static func captureSize(_ requested: String, from products: [Product]) -> String? {
-        let counts = products.reduce(into: [String: Int]()) { counts, product in
-            for size in Set(product.variants.filter(\.isAvailable).map(\.size)) {
+        var counts: [String: Int] = [:]
+        for product in products {
+            for size in Set(product.variants.filter(\.isAvailable).compactMap(\.size)) {
                 counts[size, default: 0] += 1
             }
         }
         if counts[requested] != nil { return requested }
-        // Ties go to the size that sorts first, so the same catalogue always photographs the same way.
-        return counts.min { left, right in
-            left.value == right.value ? left.key > right.key : left.value < right.value
-        }?.key
+        // The rarest size, and between equals the one that sorts first, so the same catalogue always
+        // photographs the same way.
+        var chosen: (size: String, count: Int)?
+        for (size, count) in counts {
+            guard let current = chosen else {
+                chosen = (size, count)
+                continue
+            }
+            if count < current.count || (count == current.count && size < current.size) {
+                chosen = (size, count)
+            }
+        }
+        return chosen?.size
     }
     #endif
 
