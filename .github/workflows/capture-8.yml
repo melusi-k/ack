@@ -5,8 +5,9 @@ name: Capture home banners
 # comparison. Written to the shots-8 branch so the branch under test is not touched.
 
 on:
-  # Dispatched by the change's own push (a push made with the workflow token does not trigger
-  # another workflow), and runnable by hand.
+  push:
+    branches:
+      - m/8-banners
   workflow_dispatch:
     inputs:
       note:
