@@ -9,7 +9,7 @@ private struct StubSearchClient: StorefrontClient {
 
     func collections(first: Int) async throws -> [StorefrontCollection] { [] }
 
-    func products(inCollection handle: String?, first: Int, after: String?) async throws -> ProductPage { .empty }
+    func products(inCollection handle: String?, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage { .empty }
 
     func searchProducts(text: String, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage {
         page
@@ -29,7 +29,7 @@ private struct RecordingSearchClient: StorefrontClient {
 
     func collections(first: Int) async throws -> [StorefrontCollection] { [] }
 
-    func products(inCollection handle: String?, first: Int, after: String?) async throws -> ProductPage { .empty }
+    func products(inCollection handle: String?, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage { .empty }
 
     func searchProducts(text: String, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage {
         recorder.text = text
@@ -42,7 +42,7 @@ private struct RecordingSearchClient: StorefrontClient {
 private struct FailingSearchClient: StorefrontClient {
     func collections(first: Int) async throws -> [StorefrontCollection] { throw StorefrontError.transport }
 
-    func products(inCollection handle: String?, first: Int, after: String?) async throws -> ProductPage {
+    func products(inCollection handle: String?, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage {
         throw StorefrontError.transport
     }
 

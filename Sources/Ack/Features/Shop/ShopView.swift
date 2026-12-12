@@ -19,12 +19,20 @@ struct ShopView: View {
     /// The product whose sizes quick add is asking the shopper to pick. The sheet lives here, once
     /// above the grid, so a card scrolling out of view cannot take it with it.
     @State private var quickAddProduct: Product?
+    /// The catalogue's own filter sheet. It is only offered where the store can apply the filter: a
+    /// collection, not the whole shop.
+    @State private var isShowingFilters = false
     /// Taps on the Shop tab while it is already showing.
     @Environment(TabReselection.self) private var reselection
+    #if DEBUG
+    /// Whether a capture launch has already narrowed the grid, so it is narrowed once.
+    @State private var appliedCaptureFilter = false
+    #endif
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 16)]
 
     var body: some View {
+        @Bindable var bindableShop = shop
         ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
@@ -32,6 +40,16 @@ struct ShopView: View {
                     .id(TabTop.marker)
                 if let department = shop.selectedDepartment {
                     subcategoryRow(for: department)
+                }
+                if shop.canFilterCatalogue == false {
+                    // The filter button is only on screen where the store can apply a filter. Saying so
+                    // here is the difference between a shop that cannot be narrowed and a shop that
+                    // looks like it forgot the button.
+                    Text("Filters open with a department: choose one above to narrow by size, price and stock.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal)
+                        .accessibilityIdentifier("catalogue-filters-hint")
                 }
                 #if DEBUG
                 // The capture workflow photographs this line, so an empty grid in a screenshot says
@@ -50,16 +68,46 @@ struct ShopView: View {
         }
         .navigationTitle(shop.screenTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if shop.canFilterCatalogue {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        isShowingFilters = true
+                    } label: {
+                        Label(
+                            shop.catalogueFilter.activeCount == 0
+                                ? "Filters"
+                                : "Filters (\(shop.catalogueFilter.activeCount))",
+                            systemImage: shop.catalogueFilter.activeCount == 0
+                                ? "line.3.horizontal.decrease.circle"
+                                : "line.3.horizontal.decrease.circle.fill"
+                        )
+                    }
+                    .accessibilityIdentifier("catalogue-filters")
+                }
+            }
+        }
+        .sheet(isPresented: $isShowingFilters) {
+            FilterSheet(filter: $bindableShop.catalogueFilter, subject: "products") {
+                await shop.loadCatalogue()
+            }
+        }
         .task {
             guard openedInitialDepartment == false else { return }
             openedInitialDepartment = true
             if let initialRule {
                 await shop.openRule(initialRule)
+                #if DEBUG
+                await applyCatalogueFilterForCapture()
+                #endif
                 return
             }
             guard let handle = initialDepartmentHandle,
                   let department = ShopNavigation.department(for: handle) else { return }
             await shop.selectDepartment(department)
+            #if DEBUG
+            await applyCatalogueFilterForCapture()
+            #endif
         }
         .refreshable { await shop.loadCatalogue() }
         .onChange(of: reselection.count(for: .shop)) { _, _ in
@@ -67,6 +115,41 @@ struct ShopView: View {
         }
         }
     }
+
+    #if DEBUG
+    /// The capture hook for the catalogue's own filter: launched with `-captureCatalogueFilter`, the
+    /// screen narrows itself the way the filter sheet does, choosing a size the grid it just loaded
+    /// actually offers, so a screenshot shows a narrowed grid rather than a claim that one is
+    /// possible. It runs after the department has opened, because opening one clears the filter by
+    /// design, and a filter set before that point would be gone.
+    private func applyCatalogueFilterForCapture() async {
+        guard
+            appliedCaptureFilter == false,
+            ProcessInfo.processInfo.arguments.contains("-captureCatalogueFilter"),
+            shop.canFilterCatalogue,
+            shop.catalogueFilter.isClear,
+            let size = Self.captureSize(from: shop.products)
+        else {
+            return
+        }
+        appliedCaptureFilter = true
+        shop.catalogueFilter.toggleSize(size)
+        await shop.loadCatalogue()
+    }
+
+    /// The size most of the products on screen offer, so the narrowed grid has something in it. A
+    /// capture that picked a size the department does not stock would photograph an empty grid and
+    /// say nothing about the filter.
+    static func captureSize(from products: [Product]) -> String? {
+        let counts = products.flatMap(\.sizes).reduce(into: [String: Int]()) { counts, size in
+            counts[size, default: 0] += 1
+        }
+        // Ties go to the size that sorts first, so the same catalogue always photographs the same way.
+        return counts.max { left, right in
+            left.value == right.value ? left.key > right.key : left.value < right.value
+        }?.key
+    }
+    #endif
 
     @ViewBuilder
     private var catalogueContent: some View {

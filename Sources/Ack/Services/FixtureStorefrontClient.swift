@@ -24,13 +24,16 @@ struct FixtureStorefrontClient: StorefrontClient {
         Array(availableCollections.prefix(max(first, 0)))
     }
 
-    func products(inCollection handle: String?, first: Int, after: String?) async throws -> ProductPage {
-        let matching: [Product]
+    func products(inCollection handle: String?, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage {
+        var matching: [Product]
         if let handle {
             matching = catalogue.filter { $0.collectionHandles.contains(handle) }
         } else {
             matching = catalogue
         }
+        // The sample catalogue is small enough to answer the filter here, the way the store answers it
+        // for a collection.
+        matching = matching.filter { filter.matches($0) }
 
         return page(of: matching, first: first, after: after)
     }
