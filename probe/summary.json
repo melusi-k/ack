@@ -1,0 +1,91 @@
+{
+  "api_version": "2026-07",
+  "collections": {
+    "mens": {
+      "collection": true,
+      "first_page_nodes": 5
+    },
+    "women": {
+      "collection": true,
+      "first_page_nodes": 5
+    },
+    "beauty": {
+      "collection": true,
+      "first_page_nodes": 5
+    },
+    "shop-all-baby": {
+      "collection": true,
+      "first_page_nodes": 5
+    },
+    "kids": {
+      "collection": true,
+      "first_page_nodes": 5
+    },
+    "teens": {
+      "collection": true,
+      "first_page_nodes": 5
+    },
+    "kids-school": {
+      "collection": true,
+      "first_page_nodes": 5
+    },
+    "homeware": {
+      "collection": true,
+      "first_page_nodes": 5
+    },
+    "connect": {
+      "collection": true,
+      "first_page_nodes": 5
+    },
+    "the-summer-shop": {
+      "collection": true,
+      "first_page_nodes": 5
+    },
+    "kids-new-arrivals": {
+      "collection": true,
+      "first_page_nodes": 5
+    },
+    "connect-cellphones": {
+      "collection": true,
+      "first_page_nodes": 5
+    },
+    "tech-accessories": {
+      "collection": true,
+      "first_page_nodes": 5
+    },
+    "beauty-makeup": {
+      "collection": true,
+      "first_page_nodes": 5
+    },
+    "mens-clothing": {
+      "collection": true,
+      "first_page_nodes": 5
+    }
+  },
+  "rule_first_page": {
+    "kids_under_100": {
+      "first_page_count": 24,
+      "under_ceiling_on_first_page": 14,
+      "min_price": 39.95,
+      "max_price": 289.95
+    },
+    "baby_under_150": {
+      "first_page_count": 24,
+      "under_ceiling_on_first_page": 23,
+      "min_price": 25.0,
+      "max_price": 159.95
+    },
+    "homeware_under_300": {
+      "first_page_count": 24,
+      "under_ceiling_on_first_page": 23,
+      "min_price": 17.95,
+      "max_price": 319.95
+    },
+    "whole_catalogue_under_100": {
+      "first_page_count": 24,
+      "under_ceiling_on_first_page": 12,
+      "min_price": 25.0,
+      "max_price": 409.95
+    }
+  }
+}
