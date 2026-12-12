@@ -7,7 +7,9 @@ import SwiftUI
 /// It is browse only. Services and the saved products live in the Account tab, so nothing here
 /// pretends to be a setting.
 struct ShopDrawer: View {
-    @Environment(ShopNavigationModel.self) private var navigation
+    /// Handed in rather than read from the environment: a sheet is presented in its own window, and
+    /// an environment object that does not travel with it traps the moment the drawer draws.
+    let navigation: ShopNavigationModel
     @Environment(\.dismiss) private var dismiss
 
     /// The department whose subcategories are on screen. Nil shows the departments.

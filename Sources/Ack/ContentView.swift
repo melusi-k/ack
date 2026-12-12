@@ -59,7 +59,7 @@ struct ContentView: View {
         }
         .environment(navigation)
         .sheet(isPresented: Bindable(navigation).isDrawerPresented) {
-            ShopDrawer()
+            ShopDrawer(navigation: navigation)
         }
         #if DEBUG
         .fullScreenCover(item: captureProduct) { product in
@@ -138,9 +138,9 @@ struct ContentView: View {
             return
         }
         appliedCaptureDrawer = true
-        // The header draws first; opening the sheet in the same breath as launch fights the first
-        // layout pass on a cold simulator.
-        try? await Task.sleep(for: .seconds(3))
+        // The header draws first, then the feed's first images; opening the sheet in the same
+        // breath as launch fights the first layout pass on a cold simulator.
+        try? await Task.sleep(for: .seconds(8))
         navigation.isDrawerPresented = true
     }
 
