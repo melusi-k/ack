@@ -82,7 +82,7 @@ struct SearchView: View {
                     }
                 }
                 Section {
-                    Text(resultLine)
+                    Text(shop.searchResultsLine)
                         .id(TabTop.marker)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -110,22 +110,6 @@ struct SearchView: View {
             }
             }
         }
-    }
-
-    /// How many products are on screen, in words. When a size filter is on, the line also says how
-    /// many products the size was checked against, because that check happens here and not at the
-    /// shop.
-    private var resultLine: String {
-        let count = shop.searchResults.count
-        let products = count == 1 ? "1 product" : "\(count) products"
-        guard shop.filter.sizes.isEmpty == false else { return products }
-        if shop.sizeAnsweredByStore, shop.filter.sizes.count == 1, let size = shop.filter.sizes.first {
-            return "\(products) in size \(size). That is every match the shop has."
-        }
-        if shop.searchedWholeResultSet {
-            return "\(products). Size was checked across every result the shop has for these words."
-        }
-        return "\(products). Size was checked on the first \(shop.searchedProductLimit) products the shop returned, not the whole catalogue."
     }
 
     private var filterButton: some View {

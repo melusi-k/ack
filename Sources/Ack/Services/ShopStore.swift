@@ -90,6 +90,25 @@ final class ShopStore {
     /// that size rather than the ones a page of products happened to contain.
     private(set) var sizeAnsweredByStore: Bool = false
 
+    /// The line above the search results: how many, and what the search actually covered. It never
+    /// claims more of the catalogue than was read.
+    var searchResultsLine: String {
+        let count = searchResults.count
+        let products = count == 1 ? "1 product" : "\(count) products"
+        guard filter.sizes.isEmpty == false else { return products }
+        if sizeAnsweredByStore, filter.sizes.count == 1, let size = filter.sizes.first {
+            // The shop filtered by size, so nothing here is a check on a page. Whether these are all
+            // of them depends on the shop having no more pages, which is a separate fact.
+            return searchedWholeResultSet
+                ? "\(products) in size \(size). That is every match the shop has."
+                : "\(products) in size \(size)."
+        }
+        if searchedWholeResultSet {
+            return "\(products). Size was checked across every result the shop has for these words."
+        }
+        return "\(products). Size was checked on the first \(searchedProductLimit) products the shop returned, not the whole catalogue."
+    }
+
     #if DEBUG
     /// What the last size-filtered search asked the store for and how it ended. Debug builds only: a
     /// capture photographs it, so a screenshot of a size search carries the proof that the search read

@@ -110,6 +110,30 @@ struct SizeFilterPagingTests {
         #expect(store.searchResults.map(\.id) == ["a"])
     }
 
+    /// The line never claims the shop has nothing more when the page it read was not the last one.
+    @Test func theResultsLineDoesNotClaimCompletenessWhenThereAreMorePages() async {
+        let client = PagedSearchClient(pages: [[product(id: "a", size: "M", inStock: true)]], endless: true)
+        let store = ShopStore(client: client)
+        store.searchText = "tights"
+        store.filter.toggleSize("M")
+
+        await store.search()
+
+        #expect(store.searchResultsLine == "1 product in size M.")
+    }
+
+    /// When the shop's page was the last one, the line may say so.
+    @Test func theResultsLineSaysWhenNothingIsLeft() async {
+        let client = PagedSearchClient(pages: [[product(id: "a", size: "M", inStock: true)]])
+        let store = ShopStore(client: client)
+        store.searchText = "tights"
+        store.filter.toggleSize("M")
+
+        await store.search()
+
+        #expect(store.searchResultsLine == "1 product in size M. That is every match the shop has.")
+    }
+
     /// The filter the shop is handed: one variant option, named the way the app reads a size.
     @Test func theChosenSizeGoesToTheShopAsAVariantOption() {
         var filter = ProductFilter()
