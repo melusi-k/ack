@@ -63,6 +63,34 @@ enum StorefrontQueries {
       }
     }
     """
+
+    /// A shopper's search across the whole shop: their words plus the parts of the filter the store
+    /// can answer itself, in the order they asked for.
+    static let searchProducts = """
+    query SearchProducts($query: String, $first: Int!, $after: String, $sortKey: ProductSortKeys, $reverse: Boolean) {
+      products(first: $first, after: $after, query: $query, sortKey: $sortKey, reverse: $reverse) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+    \(productFields)
+        }
+      }
+    }
+    """
+
+    /// The same search inside one collection, so the collection is a filter the store applies rather
+    /// than a narrowing of a page that already came back.
+    static let collectionSearchProducts = """
+    query CollectionSearchProducts($handle: String!, $query: String, $first: Int!, $after: String, $sortKey: ProductSortKeys, $reverse: Boolean) {
+      collection(handle: $handle) {
+        products(first: $first, after: $after, query: $query, sortKey: $sortKey, reverse: $reverse) {
+          pageInfo { hasNextPage endCursor }
+          nodes {
+    \(productFields)
+          }
+        }
+      }
+    }
+    """
 }
 
 /// The shape of a collections response.

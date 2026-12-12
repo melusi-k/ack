@@ -148,10 +148,12 @@ struct ContentView: View {
                 if let handle {
                     return shop.products.first { $0.handle == handle }
                 }
-                // No handle given: `-captureFirstProduct` opens whatever the catalogue loaded
-                // first, so a capture does not depend on a handle the workflow had to guess.
+                // No handle given: `-captureFirstProduct` opens the first product that has an
+                // image, so a capture does not depend on a handle the workflow had to guess and does
+                // not photograph a product the store has no picture for. With no image anywhere it
+                // falls back to the first product rather than opening nothing.
                 guard wantsFirstProduct else { return nil }
-                return shop.products.first
+                return shop.products.first { $0.imageURL != nil } ?? shop.products.first
             },
             set: { _ in }
         )

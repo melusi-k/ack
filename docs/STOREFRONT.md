@@ -79,3 +79,20 @@ real shop, and these are the gaps to check the moment the token exists:
 - **Descriptions and copy.** Fixture copy is written by the app, not the store.
 - **Checkout.** Nothing here reads or creates a checkout, so the store's checkout configuration,
   the currency it would charge in, and the handoff URL are all still unverified.
+
+## Search
+
+The Search tab asks the store; it does not filter a page that already came back.
+
+- `StorefrontClient.searchProducts(text:filter:first:after:)` sends `SearchProducts` across the shop,
+  or `CollectionSearchProducts` inside one collection when the filter names one, so the collection is
+  a filter the store applies.
+- The words, `available_for_sale:true` and `variants.price:>=`/`<=` go to the store as its own search
+  syntax; the order goes as `sortKey` and `reverse` (`PRICE`, or `RELEVANCE` when there are words).
+- Size is the one part that cannot go to the store: the product query has no term meaning "a variant
+  of this size that is in stock". A size is checked on what comes back, in `Product.hasStock(in:)`,
+  which matches only an available variant of that size. A size-filtered search therefore asks for 60
+  products instead of 24, and the screen says how many the size was checked against.
+- A filter with no words is a search; an empty box with no filter is not, and sends no request.
+- A result row only draws a thumbnail the store returned. A product with no image gets no thumbnail,
+  because a grey tile where a photo should be reads as a failed image rather than a missing one.

@@ -11,6 +11,10 @@ private struct FailingStorefrontClient: StorefrontClient {
     func products(inCollection handle: String?, first: Int, after: String?) async throws -> ProductPage {
         throw StorefrontError.transport
     }
+
+    func searchProducts(text: String, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage {
+        throw StorefrontError.transport
+    }
 }
 
 /// A store that answers the shop-wide query but has no such collection in the channel this app
@@ -25,6 +29,10 @@ private struct CollectionMissingStorefrontClient: StorefrontClient {
             return ProductPage(products: Product.fixtureCatalogue, hasNextPage: false, endCursor: nil)
         }
         return ProductPage.missing(collection: handle)
+    }
+
+    func searchProducts(text: String, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage {
+        ProductPage(products: Product.fixtureCatalogue, hasNextPage: false, endCursor: nil)
     }
 }
 
