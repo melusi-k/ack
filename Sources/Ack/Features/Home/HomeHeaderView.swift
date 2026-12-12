@@ -3,19 +3,34 @@ import SwiftUI
 /// The top of the home screen: the store's wordmark, the controls its header carries, and its
 /// department menu.
 ///
-/// The shapes are the site's. The controls are not wired yet, so they are drawn as labels rather
-/// than buttons: VoiceOver should not offer an action the app cannot take. Wiring search, account
-/// and bag is the next piece of work, and the tab bar already carries Search, Bag and Account.
+/// The shapes are the site's. The leading control opens the shop drawer, which is the one thing the
+/// header does beyond naming the shop; Search, Bag and Account are tab destinations and are not
+/// repeated here.
 ///
 /// The department menu comes from `ShopNavigation`, the site's own nav with the store's collection
 /// handles, and it is the only department list in the app: there is no second list to fall out of
 /// step with it. Each department opens the catalogue on that department's collection.
 struct HomeHeaderView: View {
+    @Environment(ShopNavigationModel.self) private var navigation
     var departments: [ShopDepartment] = ShopNavigation.departments
 
     var body: some View {
         VStack(spacing: 12) {
-            HStack(spacing: 20) {
+            HStack(spacing: 12) {
+                // The drawer opens the shop's departments and shops. Search, Bag and Account are
+                // tab destinations, so the header does not repeat them as icons that do nothing.
+                Button {
+                    navigation.isDrawerPresented = true
+                } label: {
+                    Image(systemName: "line.3.horizontal")
+                        .font(.system(size: 18, weight: .regular))
+                        .foregroundStyle(BrandTokens.ColorRole.textPrimary)
+                        .frame(width: 24, height: 24, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open the shop menu")
+
                 Image("BrandLogo")
                     .resizable()
                     .scaledToFit()
@@ -23,13 +38,6 @@ struct HomeHeaderView: View {
                     .accessibilityLabel("Ackermans")
 
                 Spacer(minLength: 12)
-
-                Image(systemName: "magnifyingglass")
-                    .accessibilityLabel("Search")
-                Image(systemName: "person")
-                    .accessibilityLabel("Account")
-                Image(systemName: "bag")
-                    .accessibilityLabel("Bag")
             }
             .font(.system(size: 18, weight: .regular))
             .foregroundStyle(BrandTokens.ColorRole.textPrimary)
@@ -66,5 +74,6 @@ struct HomeHeaderView: View {
 #Preview {
     NavigationStack {
         HomeHeaderView()
+            .environment(ShopNavigationModel())
     }
 }
