@@ -147,7 +147,7 @@ struct ShopView: View {
         } message: { product in
             Text("\(product.title) comes in more than one size.")
         }
-        .task { openSizeChoiceForCapture() }
+        .task { await openSizeChoiceForCapture() }
     }
 
     /// A hook for capturing the size choice on CI: launched with `-captureQuickAddSize`, the grid
