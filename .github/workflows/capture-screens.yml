@@ -119,6 +119,9 @@ jobs:
           shoot home 35
           # The catalogue inside a department: pills, the subcategory row, the department's name.
           shoot catalogue 25 -captureDepartment beauty
+          # Two departments a device reported empty, photographed on the live path.
+          shoot kids 25 -captureDepartment kids
+          shoot connect 25 -captureDepartment connect
           # One product's page.
           # shellcheck disable=SC2086
           shoot product 20 $PRODUCT_ARGS
