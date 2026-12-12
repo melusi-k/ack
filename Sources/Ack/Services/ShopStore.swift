@@ -331,6 +331,50 @@ final class ShopStore {
     }
 
     #if DEBUG
+    /// A live check for the capture: the same words with no size and with one size, so a screenshot can
+    /// say whether every product the size search found also appears in the plain search. It reads up to
+    /// `pageLimit` pages of each and stops; the counts it prints are what it actually read.
+    func runSubsetCheckForCapture(words: String, size: String, pageLimit: Int = 5) async {
+        guard let client else {
+            lastSearchScanNote = "Live check: no store connection, nothing to compare."
+            return
+        }
+        var plainFilter = ProductFilter()
+        plainFilter.sort = filter.sort
+        var sizeFilter = plainFilter
+        sizeFilter.toggleSize(size)
+
+        func read(_ filter: ProductFilter) async -> (ids: Set<String>, count: Int, pages: Int, ended: Bool)? {
+            var ids = Set<String>()
+            var count = 0
+            var cursor: String?
+            var pages = 0
+            while pages < pageLimit {
+                guard let page = try? await client.searchProducts(
+                    text: words, filter: filter, first: 60, after: cursor
+                ) else { return nil }
+                count += page.products.count
+                ids.formUnion(page.products.map(\.id))
+                cursor = page.hasNextPage ? page.endCursor : nil
+                pages += 1
+                if cursor == nil { return (ids, count, pages, true) }
+            }
+            return (ids, count, pages, false)
+        }
+
+        guard let plain = await read(plainFilter), let sized = await read(sizeFilter) else {
+            lastSearchScanNote = "Live check: the shop did not answer one of the two searches."
+            return
+        }
+        let missing = sized.ids.subtracting(plain.ids)
+        let plainEnd = plain.ended ? "" : " (stopped at \(pageLimit) pages)"
+        let sizeEnd = sized.ended ? "" : " (stopped at \(pageLimit) pages)"
+        let verdict = missing.isEmpty
+            ? "all \(sized.count) of the size products appear in the plain search"
+            : "\(missing.count) of \(sized.count) size products do not appear in the plain search"
+        lastSearchScanNote = "Live check: \"\(words)\" plain \(plain.count) products\(plainEnd); size \(size) \(sized.count) products\(sizeEnd); \(verdict)."
+    }
+
     /// The line a capture shows under the results: what the search asked the store for.
     static func scanNote(pages: Int, scanned: Int, reachedEnd: Bool, shopAnsweredSize: Bool) -> String {
         let asked = pages == 1 ? "1 page" : "\(pages) pages"

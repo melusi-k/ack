@@ -106,11 +106,16 @@ struct ShopifyStorefrontClient: StorefrontClient {
     ///
     /// A single size goes to the shop as a variant option filter, so the shop answers the size and the
     /// results are every product it has in that size rather than the ones a page happened to hold.
+    ///
+    /// Every shop-wide search with words goes to the shop's search connection, with or without a size,
+    /// so the same words mean the same thing whether a filter is on or not. The products connection is
+    /// left for a search with no words at all, which the search query cannot take.
     func searchProducts(text: String, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage {
         let query = filter.storefrontQuery(text: text)
         let sortKey = filter.sort.storefrontSortKey(isSearching: query.isEmpty == false)
         let data: Data
-        if filter.answersSizeAtStore(text: text) {
+        if filter.usesShopSearch(text: text) {
+            let productFilters = filter.storefrontProductFilters()
             data = try await send(
                 StorefrontQueries.filteredSearchProducts,
                 variables: FilteredSearchVariables(
@@ -119,7 +124,7 @@ struct ShopifyStorefrontClient: StorefrontClient {
                     after: after,
                     sortKey: sortKey,
                     reverse: filter.sort.isDescending,
-                    productFilters: filter.storefrontProductFilters()
+                    productFilters: productFilters.isEmpty ? nil : productFilters
                 )
             )
             return try Self.decodeProductPage(data, queriedHandle: nil)
@@ -292,7 +297,7 @@ private struct FilteredSearchVariables: Encodable {
     let after: String?
     let sortKey: String?
     let reverse: Bool
-    let productFilters: [StorefrontProductFilter]
+    let productFilters: [StorefrontProductFilter]?
 }
 
 /// The variables of a search inside one collection.
