@@ -3,6 +3,8 @@ import SwiftUI
 struct SearchView: View {
     @Environment(ShopStore.self) private var shop
     @State private var isShowingFilters = false
+    /// Taps on the Search tab while it is already showing.
+    @Environment(TabReselection.self) private var reselection
 
     var body: some View {
         @Bindable var shop = shop
@@ -65,6 +67,7 @@ struct SearchView: View {
                 description: Text("Try different words, or clear the filters and search again.")
             )
         } else {
+            ScrollViewReader { proxy in
             List {
                 if shop.filter.isClear == false {
                     Section {
@@ -80,6 +83,7 @@ struct SearchView: View {
                 }
                 Section {
                     Text(resultLine)
+                        .id(TabTop.marker)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     ForEach(shop.searchResults) { product in
@@ -93,6 +97,10 @@ struct SearchView: View {
                         }
                     }
                 }
+            }
+            .onChange(of: reselection.count(for: .search)) { _, _ in
+                withAnimation { proxy.scrollTo(TabTop.marker, anchor: .top) }
+            }
             }
         }
     }

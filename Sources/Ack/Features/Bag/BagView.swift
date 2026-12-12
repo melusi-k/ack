@@ -3,6 +3,8 @@ import ShopifyCheckoutKit
 
 struct BagView: View {
     @Environment(ShopStore.self) private var shop
+    /// Taps on the Bag tab while it is already showing.
+    @Environment(TabReselection.self) private var reselection
 
     @State private var isPresentingCheckout = false
     @State private var checkoutFailure: String?
@@ -22,6 +24,7 @@ struct BagView: View {
                         description: Text("Add something from the shop and it will show up here.")
                     )
                 } else {
+                    ScrollViewReader { proxy in
                     List {
                         Section {
                             ForEach(shop.bag) { line in
@@ -30,6 +33,7 @@ struct BagView: View {
                             .onDelete(perform: delete)
                         } header: {
                             Text(lineCountLabel)
+                                .id(TabTop.marker)
                         } footer: {
                             if let notice = shop.bagNotice {
                                 Text(notice.message)
@@ -39,6 +43,10 @@ struct BagView: View {
                     }
                     .safeAreaInset(edge: .bottom) {
                         checkoutBar
+                    }
+                    .onChange(of: reselection.count(for: .bag)) { _, _ in
+                        withAnimation { proxy.scrollTo(TabTop.marker, anchor: .top) }
+                    }
                     }
                 }
             }
