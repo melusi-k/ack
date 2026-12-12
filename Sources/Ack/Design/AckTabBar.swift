@@ -87,6 +87,7 @@ struct AckTabBar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("tab-\(tab.title.lowercased())")
         .accessibilityLabel(tab == .bag && bagCount > 0 ? "\(tab.title), \(bagCount) items" : tab.title)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
         .accessibilityHint(isSelected ? "Already showing \(tab.title)" : "Opens \(tab.title)")
