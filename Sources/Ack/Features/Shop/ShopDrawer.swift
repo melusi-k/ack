@@ -7,7 +7,9 @@ import SwiftUI
 /// It is browse only. Services and the saved products live in the Account tab, so nothing here
 /// pretends to be a setting.
 struct ShopDrawer: View {
-    @Environment(ShopNavigationModel.self) private var navigation
+    /// Handed in rather than read from the environment: a sheet is presented in its own window, and
+    /// an environment object that does not travel with it traps the moment the drawer draws.
+    let navigation: ShopNavigationModel
     @Environment(\.dismiss) private var dismiss
 
     /// The department whose subcategories are on screen. Nil shows the departments.
@@ -15,20 +17,37 @@ struct ShopDrawer: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                if let department = openDepartment {
-                    subcategories(of: department)
-                } else {
-                    departments
-                    shops
+            ScrollViewReader { proxy in
+                List {
+                    if let department = openDepartment {
+                        subcategories(of: department)
+                    } else {
+                        departments
+                        shops
+                    }
                 }
-            }
-            .listStyle(.plain)
-            .navigationTitle(openDepartment?.title ?? "Shop")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                .listStyle(.plain)
+                #if DEBUG
+                // The capture workflow cannot scroll, and the five curated shops sit below the nine
+                // departments. A second shot starts the list at its last shop so both are
+                // photographed.
+                .task {
+                    guard
+                        ProcessInfo.processInfo.arguments.contains("-captureDrawerBottom"),
+                        let last = ShopNavigation.shops.last
+                    else {
+                        return
+                    }
+                    try? await Task.sleep(for: .seconds(2))
+                    proxy.scrollTo(last.id, anchor: .bottom)
+                }
+                #endif
+                .navigationTitle(openDepartment?.title ?? "Shop")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") { dismiss() }
+                    }
                 }
             }
         }

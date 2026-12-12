@@ -1,24 +1,37 @@
 import SwiftUI
 
+/// The four tabs, as values, so the selected tab can be set from code as well as by a tap.
+enum ShopTab: Hashable {
+    case shop
+    case search
+    case bag
+    case account
+}
+
 struct ContentView: View {
     /// The storefront the home screen reads its carousels from. The app builds it once and hands
     /// the same one to the shop store, so both see the same shop.
     let client: any StorefrontClient
 
     @Environment(ShopStore.self) private var shop
+    @Environment(WishlistStore.self) private var wishlist
 
     /// Where the shop is: the Shop tab's stack and whether the drawer is open. A capture launch
     /// opens a screen through the same model a tap uses.
     @State private var navigation = ShopNavigationModel()
+    /// Which tab is on screen. Held here so a capture launch can open the Account tab without a tap.
+    @State private var selectedTab: ShopTab = .shop
 
     #if DEBUG
     @State private var isCapturingBag = false
     @State private var appliedCaptureDepartment = false
+    @State private var appliedCaptureDrawer = false
+    @State private var appliedCaptureSaved = false
     #endif
 
     var body: some View {
-        TabView {
-            Tab("Shop", systemImage: "square.grid.2x2.fill") {
+        TabView(selection: $selectedTab) {
+            Tab("Shop", systemImage: "square.grid.2x2.fill", value: ShopTab.shop) {
                 NavigationStack(path: Bindable(navigation).path) {
                     HomeFeedView(source: Self.homeContent, client: client)
                         .navigationDestination(for: ShopRoute.self) { route in
@@ -33,20 +46,20 @@ struct ContentView: View {
                         }
                 }
             }
-            Tab("Search", systemImage: "magnifyingglass") {
+            Tab("Search", systemImage: "magnifyingglass", value: ShopTab.search) {
                 SearchView()
             }
-            Tab("Bag", systemImage: "bag.fill") {
+            Tab("Bag", systemImage: "bag.fill", value: ShopTab.bag) {
                 BagView()
                     .badge(shop.bagCount)
             }
-            Tab("Account", systemImage: "person.crop.circle") {
+            Tab("Account", systemImage: "person.crop.circle", value: ShopTab.account) {
                 AccountView()
             }
         }
         .environment(navigation)
         .sheet(isPresented: Bindable(navigation).isDrawerPresented) {
-            ShopDrawer()
+            ShopDrawer(navigation: navigation)
         }
         #if DEBUG
         .fullScreenCover(item: captureProduct) { product in
@@ -58,6 +71,8 @@ struct ContentView: View {
             BagView()
         }
         .task { await seedBagForCapture() }
+        .task { await openDrawerForCapture() }
+        .task { await seedSavedForCapture() }
         .task { await openDepartmentForCapture() }
         #endif
     }
@@ -126,6 +141,52 @@ struct ContentView: View {
         isCapturingBag = true
     }
 
+    /// A hook for capturing the drawer on CI: launched with `-captureDrawer`, the app opens the shop
+    /// drawer over the home screen. Debug builds only, and with the argument absent nothing happens.
+    private func openDrawerForCapture() async {
+        guard
+            appliedCaptureDrawer == false,
+            ProcessInfo.processInfo.capturesDrawer
+        else {
+            return
+        }
+        appliedCaptureDrawer = true
+        // The header draws first, then the feed's first images; opening the sheet in the same
+        // breath as launch fights the first layout pass on a cold simulator.
+        try? await Task.sleep(for: .seconds(8))
+        navigation.isDrawerPresented = true
+    }
+
+    /// A hook for capturing the Account tab on CI: launched with `-captureSaved`, the app saves the
+    /// first few products the store has pictures for and opens the Account tab. With
+    /// `-captureSavedGrid` as well it opens the Saved grid itself. Debug builds only, and with the
+    /// arguments absent nothing happens.
+    private func seedSavedForCapture() async {
+        guard
+            appliedCaptureSaved == false,
+            ProcessInfo.processInfo.capturesSaved
+        else {
+            return
+        }
+        appliedCaptureSaved = true
+
+        // The catalogue starts as the bundled sample, and the sample carries no pictures. Ask the
+        // store for the real first page, which is what a saved grid should show.
+        await shop.loadCatalogue()
+
+        var attempts = 0
+        while shop.products.contains(where: { $0.imageURL != nil }) == false && attempts < 15 {
+            try? await Task.sleep(for: .seconds(1))
+            attempts += 1
+        }
+
+        for product in shop.products.filter({ $0.imageURL != nil }).prefix(4) where wishlist.contains(product) == false {
+            wishlist.toggle(product)
+        }
+
+        selectedTab = .account
+    }
+
     /// A hook for capturing the catalogue on CI: launched with `-captureDepartment <handle>`, the
     /// app opens that collection's catalogue. Debug builds only, and with the argument absent
     /// nothing happens.
@@ -167,6 +228,12 @@ private extension ProcessInfo {
     /// True when the app was launched with `-captureFirstProduct`.
     var capturesFirstProduct: Bool { arguments.contains("-captureFirstProduct") }
 
+    /// True when the app was launched with `-captureDrawer`.
+    var capturesDrawer: Bool { arguments.contains("-captureDrawer") }
+
+    /// True when the app was launched with `-captureSaved`.
+    var capturesSaved: Bool { arguments.contains("-captureSaved") }
+
     var captureDepartmentHandle: String? {
         guard
             let index = arguments.firstIndex(of: "-captureDepartment"),
@@ -192,4 +259,5 @@ private extension ProcessInfo {
 #Preview {
     ContentView(client: FixtureStorefrontClient())
         .environment(ShopStore())
+        .environment(WishlistStore(defaults: UserDefaults(suiteName: "preview") ?? .standard))
 }
