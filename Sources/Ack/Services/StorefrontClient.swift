@@ -3,7 +3,12 @@ import Foundation
 enum StorefrontError: Error, Equatable {
     case notConfigured
     case transport
+    /// The store answered, but with a GraphQL error rather than data.
+    case graphQL(String)
     case decoding
+    /// The store sent products and the app could not read any of them. Not the same as a shop that
+    /// holds nothing, and never shown as one.
+    case unreadableProducts(Int)
 }
 
 /// The shop domain and public Storefront access token. Neither belongs in the repository; they
@@ -150,11 +155,34 @@ struct ShopifyStorefrontClient: StorefrontClient {
         request.httpBody = body
 
         do {
-            let (data, _) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await URLSession.shared.data(for: request)
+            if let http = response as? HTTPURLResponse, http.statusCode >= 400 {
+                throw StorefrontError.graphQL("The store answered HTTP \(http.statusCode).")
+            }
+            if let failure = Self.graphQLErrorMessage(in: data) {
+                throw StorefrontError.graphQL(failure)
+            }
             return data
+        } catch let error as StorefrontError {
+            throw error
         } catch {
             throw StorefrontError.transport
         }
+    }
+
+    /// The first message in a GraphQL `errors` array, if the body carries one. The store answers 200
+    /// with an errors array for a bad query, a throttled call or a field this API version does not
+    /// have, and reading that body as if it were products is how an empty grid hides a failure.
+    static func graphQLErrorMessage(in data: Data) -> String? {
+        guard
+            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let errors = object["errors"] as? [[String: Any]],
+            let first = errors.first,
+            let message = first["message"] as? String
+        else {
+            return nil
+        }
+        return message
     }
 
     /// Decodes a collections response body. Kept separate from the request so the payload contract
@@ -187,11 +215,18 @@ struct ShopifyStorefrontClient: StorefrontClient {
             let products = connection.nodes.compactMap { node in
                 Product(storefront: node, collectionHandle: queriedHandle)
             }
+            // Products the app cannot read are a failure to report, not an empty shelf. This is the
+            // line that let a live shop look empty while the store was answering.
+            if products.isEmpty, connection.nodes.isEmpty == false {
+                throw StorefrontError.unreadableProducts(connection.nodes.count)
+            }
             return ProductPage(
                 products: products,
                 hasNextPage: connection.pageInfo.hasNextPage,
                 endCursor: connection.pageInfo.endCursor
             )
+        } catch let error as StorefrontError {
+            throw error
         } catch {
             throw StorefrontError.decoding
         }

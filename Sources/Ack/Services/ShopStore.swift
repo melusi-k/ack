@@ -42,6 +42,12 @@ final class ShopStore {
     /// True when what is on screen is the bundled sample rather than the live store.
     let isSampleCatalogue: Bool
 
+    #if DEBUG
+    /// What the last catalogue load asked for and what came back. Debug builds only: the capture
+    /// workflow photographs it, so a screenshot of an empty grid says why it is empty.
+    var lastCatalogueNote: String = ""
+    #endif
+
     var searchText: String = ""
     /// The department the shopper is in, from the site's own nav. Nil is the whole shop.
     private(set) var selectedDepartment: ShopDepartment?
@@ -114,6 +120,9 @@ final class ShopStore {
     func loadCatalogue() async {
         guard let client else {
             catalogueState = .loaded
+            #if DEBUG
+            lastCatalogueNote = "no store connection: showing the sample catalogue"
+            #endif
             return
         }
 
@@ -129,9 +138,15 @@ final class ShopStore {
             products = page.products
             nextCursor = page.hasNextPage ? page.endCursor : nil
             catalogueState = page.collectionMissing ? .collectionUnavailable : .loaded
+            #if DEBUG
+            lastCatalogueNote = "asked for \(queryHandle ?? "the whole shop"), the store sent \(page.products.count) product(s)"
+            #endif
         } catch {
             nextCursor = nil
             catalogueState = .failed(Self.message(for: error))
+            #if DEBUG
+            lastCatalogueNote = "asked for \(queryHandle ?? "the whole shop") and failed: \(Self.message(for: error))"
+            #endif
         }
     }
 
@@ -194,8 +209,12 @@ final class ShopStore {
             return "The shop is not connected yet."
         case .transport:
             return "The shop could not be reached. Check your connection and try again."
+        case .graphQL(let detail):
+            return "The shop refused the request: \(detail)"
         case .decoding:
             return "The shop sent something this app could not read."
+        case .unreadableProducts(let count):
+            return "The shop sent \(count) products and this build could not read any of them. That is a fault in the app, not an empty shop."
         }
     }
 
