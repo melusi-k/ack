@@ -77,6 +77,22 @@ enum StorefrontQueries {
     }
     """
 
+    /// The shopper's search with a filter the store applies itself. The `search` query is the product
+    /// connection that takes `productFilters`, which is where a size can be answered by the shop
+    /// instead of checked here. `types: [PRODUCT]` keeps pages and articles out of a product search.
+    static let filteredSearchProducts = """
+    query FilteredSearchProducts($query: String!, $first: Int!, $after: String, $sortKey: SearchSortKeys, $reverse: Boolean, $productFilters: [ProductFilter!]) {
+      search(query: $query, first: $first, after: $after, types: [PRODUCT], sortKey: $sortKey, reverse: $reverse, productFilters: $productFilters) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          ... on Product {
+    \(productFields)
+          }
+        }
+      }
+    }
+    """
+
     /// The same search inside one collection, so the collection is a filter the store applies rather
     /// than a narrowing of a page that already came back.
     static let collectionSearchProducts = """
@@ -125,6 +141,9 @@ struct ProductPageResponse: Decodable {
     struct Payload: Decodable {
         let products: Connection?
         let collection: CollectionPayload?
+        /// The shop's own search, used when it answers a filter itself. Its nodes are search results,
+        /// and the query asks only for the products among them.
+        let search: Connection?
     }
 
     struct CollectionPayload: Decodable {

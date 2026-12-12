@@ -86,6 +86,10 @@ final class ShopStore {
     /// the size was checked across all of them rather than on the first page.
     private(set) var searchedWholeResultSet: Bool = false
 
+    /// True when the shop answered the size itself, so the results are every product the shop has in
+    /// that size rather than the ones a page of products happened to contain.
+    private(set) var sizeAnsweredByStore: Bool = false
+
     #if DEBUG
     /// What the last size-filtered search asked the store for and how it ended. Debug builds only: a
     /// capture photographs it, so a screenshot of a size search carries the proof that the search read
@@ -273,22 +277,30 @@ final class ShopStore {
         }
 
         searchState = .searching
+        sizeAnsweredByStore = false
+        // A single size is a filter the shop can apply itself. When it can, one page is enough: there
+        // is no size left to check on the products that come back, so the search stops asking for
+        // pages to make up for a filter it could not send.
+        let shopAnswersSize = filter.answersSizeAtStore(text: words)
         do {
             let result = try await matchingProducts(
                 client: client,
                 text: words,
                 after: nil,
-                wanted: Self.searchPageSize
+                wanted: Self.searchPageSize,
+                shopAnswersSize: shopAnswersSize
             )
             searchResults = result.products
             searchCursor = result.cursor
             searchedProductLimit = result.scanned
             searchedWholeResultSet = result.reachedEnd
+            sizeAnsweredByStore = shopAnswersSize
             #if DEBUG
             lastSearchScanNote = Self.scanNote(
                 pages: result.pages,
                 scanned: result.scanned,
-                reachedEnd: result.reachedEnd
+                reachedEnd: result.reachedEnd,
+                shopAnsweredSize: shopAnswersSize
             )
             #endif
             searchState = .results
@@ -301,8 +313,11 @@ final class ShopStore {
 
     #if DEBUG
     /// The line a capture shows under the results: what the search asked the store for.
-    static func scanNote(pages: Int, scanned: Int, reachedEnd: Bool) -> String {
+    static func scanNote(pages: Int, scanned: Int, reachedEnd: Bool, shopAnsweredSize: Bool) -> String {
         let asked = pages == 1 ? "1 page" : "\(pages) pages"
+        if shopAnsweredSize {
+            return "Debug: the shop filtered by size, asked it for \(asked), read \(scanned) products."
+        }
         let end = reachedEnd ? "the store had no more" : "the page budget ran out"
         return "Debug: asked the store for \(asked), read \(scanned) products, \(end)."
     }
@@ -319,14 +334,15 @@ final class ShopStore {
         client: any StorefrontClient,
         text: String,
         after cursor: String?,
-        wanted: Int
+        wanted: Int,
+        shopAnswersSize: Bool = false
     ) async throws -> (products: [Product], cursor: String?, reachedEnd: Bool, scanned: Int, pages: Int) {
         var matches: [Product] = []
         var cursor = cursor
         var scanned = 0
         var reachedEnd = false
         var pages = 0
-        let budget = filter.sizes.isEmpty ? 1 : Self.sizeFilterPageBudget
+        let budget = filter.sizes.isEmpty || shopAnswersSize ? 1 : Self.sizeFilterPageBudget
 
         while pages < budget {
             let page = try await client.searchProducts(
@@ -374,7 +390,8 @@ final class ShopStore {
             lastSearchScanNote = Self.scanNote(
                 pages: result.pages,
                 scanned: searchedProductLimit,
-                reachedEnd: result.reachedEnd
+                reachedEnd: result.reachedEnd,
+                shopAnsweredSize: sizeAnsweredByStore
             )
             #endif
         } catch {

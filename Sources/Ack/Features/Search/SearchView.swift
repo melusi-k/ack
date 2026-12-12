@@ -119,6 +119,9 @@ struct SearchView: View {
         let count = shop.searchResults.count
         let products = count == 1 ? "1 product" : "\(count) products"
         guard shop.filter.sizes.isEmpty == false else { return products }
+        if shop.sizeAnsweredByStore, shop.filter.sizes.count == 1, let size = shop.filter.sizes.first {
+            return "\(products) in size \(size). That is every match the shop has."
+        }
         if shop.searchedWholeResultSet {
             return "\(products). Size was checked across every result the shop has for these words."
         }

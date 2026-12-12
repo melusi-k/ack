@@ -45,8 +45,8 @@ private final class PageRecorder: @unchecked Sendable {
 
 @MainActor
 struct SizeFilterPagingTests {
-    /// The point of the issue: a product whose size is in stock on a later page must be found, not
-    /// missed because it was not on the first page the store returned.
+    /// Two sizes cannot be asked for in one store query, so they are checked on the products that
+    /// come back. A product whose size is in stock on a later page must be found rather than missed.
     @Test func aSizeMatchOnALaterPageIsFound() async {
         let matching = product(id: "later", size: "8", inStock: true)
         let client = PagedSearchClient(pages: [
@@ -56,11 +56,13 @@ struct SizeFilterPagingTests {
         let store = ShopStore(client: client)
         store.searchText = "jeans"
         store.filter.toggleSize("8")
+        store.filter.toggleSize("10")
 
         await store.search()
 
         #expect(store.searchResults.map(\.id) == ["later"])
         #expect(store.searchedWholeResultSet, "the search reached the end of the store's results")
+        #expect(store.sizeAnsweredByStore == false, "two sizes are not a filter the shop can take")
     }
 
     /// A search with no size filter asks for one page only: there is nothing to check here.
@@ -73,21 +75,79 @@ struct SizeFilterPagingTests {
 
         #expect(client.recorder.pagesAskedFor == 1)
         #expect(store.searchResults.count == 1)
+        #expect(store.sizeAnsweredByStore == false)
     }
 
-    /// When the shop has more results than the budget allows, the screen must not claim the whole
-    /// catalogue was checked.
+    /// When two sizes make the shop's own filtering impossible and the results run past the budget,
+    /// the screen must not claim the whole catalogue was checked.
     @Test func aSearchThatRunsOutOfBudgetSaysHowFarItGot() async {
         let client = PagedSearchClient(pages: [[]], endless: true)
         let store = ShopStore(client: client)
         store.searchText = "jeans"
         store.filter.toggleSize("8")
+        store.filter.toggleSize("10")
 
         await store.search()
 
         #expect(store.searchedWholeResultSet == false)
         #expect(client.recorder.pagesAskedFor == ShopStore.sizeFilterPageBudget)
         #expect(store.searchedProductLimit == 0)
+    }
+
+    /// One size is a filter the shop takes, so the search asks for a single page and the results are
+    /// every product the shop has in that size. No second page is read to make up for a size the app
+    /// could not send.
+    @Test func oneSizeIsAnsweredByTheShopAndReadsOnePage() async {
+        let client = PagedSearchClient(pages: [[product(id: "a", size: "M", inStock: true)]], endless: true)
+        let store = ShopStore(client: client)
+        store.searchText = "tights"
+        store.filter.toggleSize("M")
+
+        await store.search()
+
+        #expect(store.sizeAnsweredByStore)
+        #expect(client.recorder.pagesAskedFor == 1)
+        #expect(store.searchResults.map(\.id) == ["a"])
+    }
+
+    /// The filter the shop is handed: one variant option, named the way the app reads a size.
+    @Test func theChosenSizeGoesToTheShopAsAVariantOption() {
+        var filter = ProductFilter()
+        filter.toggleSize("M")
+
+        #expect(filter.answersSizeAtStore(text: "tights"))
+        #expect(
+            filter.storefrontProductFilters()
+                == [StorefrontProductFilter(variantOption: .init(name: "Size", value: "M"))]
+        )
+    }
+
+    /// Two sizes are not expressible: the shop combines product filters with AND.
+    @Test func twoSizesAreNotSentToTheShop() {
+        var filter = ProductFilter()
+        filter.toggleSize("8")
+        filter.toggleSize("10")
+
+        #expect(filter.answersSizeAtStore(text: "jeans") == false)
+        #expect(filter.storefrontProductFilters().isEmpty)
+    }
+
+    /// The shop's search query requires words, so a size on its own stays with the app.
+    @Test func aSizeWithNoWordsStaysWithTheApp() {
+        var filter = ProductFilter()
+        filter.toggleSize("M")
+
+        #expect(filter.answersSizeAtStore(text: "   ") == false)
+    }
+
+    /// A collection is sent as the collection the products are read from, which is a different query
+    /// from the shop's search, so a size inside a collection keeps the older path.
+    @Test func aSizeInsideACollectionStaysWithTheApp() {
+        var filter = ProductFilter()
+        filter.collectionHandle = "kids"
+        filter.toggleSize("M")
+
+        #expect(filter.answersSizeAtStore(text: "tights") == false)
     }
 
     private func product(id: String, size: String, inStock: Bool) -> Product {

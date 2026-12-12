@@ -115,14 +115,43 @@ struct ProductFilter: Equatable, Sendable {
         return true
     }
 
+    /// The single size the store can filter on itself. The store's product filter takes one option
+    /// name and one value, and several filters are combined with AND, so two sizes at once cannot be
+    /// asked for in one query.
+    var storefrontSize: String? {
+        guard sizes.count == 1, let size = sizes.first, size.isEmpty == false else { return nil }
+        return size
+    }
+
+    /// True when the shop, rather than the app, can answer the size: one size chosen, words to search
+    /// with, and no collection chosen. The store's `search` query is the only product connection that
+    /// takes `productFilters`, and it requires a query string, so the words are not optional here.
+    func answersSizeAtStore(text: String) -> Bool {
+        guard collectionHandle == nil, storefrontSize != nil else { return false }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+    }
+
+    /// The product filters the store applies itself, in the shape the Storefront API takes. Empty
+    /// when there is no single size to ask for.
+    func storefrontProductFilters() -> [StorefrontProductFilter] {
+        guard let size = storefrontSize else { return [] }
+        return [StorefrontProductFilter(variantOption: .init(name: Self.storefrontSizeOptionName, value: size))]
+    }
+
+    /// What the store calls the option the app reads as a size. The app already matches a variant
+    /// option by this name case-insensitively when it builds a product, so the same name goes to the
+    /// store rather than a second spelling of it.
+    static let storefrontSizeOptionName = "Size"
+
     /// The product query the store is asked for: the shopper's words plus the parts of the filter the
     /// store can answer itself. Price and availability are search terms the Storefront API documents,
     /// and the collection is sent as the collection the products are read from rather than as a term.
     ///
-    /// Size is not here. The Storefront product query has no term that means "a variant of this size
-    /// that is in stock", so a size is checked on the products the store returns, in
-    /// `Product.hasStock(in:)`. A search that filters by size therefore asks for more products than a
-    /// search without one, and the screen reports how many it is showing.
+    /// Size is not a search term. A single size goes to the store as a variant option filter instead,
+    /// on the search query that accepts one (see `storefrontProductFilters()`); the app still checks
+    /// that the variant is in stock, because the filter matches the option, not the stock. Two sizes
+    /// or a collection with a size keep the older path: a page of products is read and the size is
+    /// checked on them, and the screen says how many products that covered.
     func storefrontQuery(text: String) -> String {
         var parts: [String] = []
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -145,6 +174,18 @@ struct ProductFilter: Equatable, Sendable {
     private static func queryAmount(_ amount: Decimal) -> String {
         NSDecimalNumber(decimal: amount).stringValue
     }
+}
+
+/// The `ProductFilter` input the Storefront API takes, in the one shape this app sends: a variant
+/// option. The store combines several filters with AND, which is why there is one option here and not
+/// a list of sizes.
+struct StorefrontProductFilter: Encodable, Equatable {
+    struct VariantOption: Encodable, Equatable {
+        let name: String
+        let value: String
+    }
+
+    let variantOption: VariantOption
 }
 
 extension Product {
