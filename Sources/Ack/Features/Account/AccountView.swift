@@ -70,7 +70,9 @@ struct AccountView: View {
                     SavedView()
                 }
             }
+            #if DEBUG
             .task { await openSavedGridForCapture() }
+            #endif
             .sheet(item: $openService) { service in
                 if let url = service.url {
                     StorePageView(url: url)
