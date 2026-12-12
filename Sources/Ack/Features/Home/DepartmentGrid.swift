@@ -62,14 +62,32 @@ struct DepartmentGrid: View {
         }
     }
 
+    /// The tile pictures, in two passes.
+    ///
+    /// The store's collection images come first, because that is the shop's own picture for the
+    /// department. Most collections in this shop have none, so every tile still missing one falls
+    /// back to the first product in that department, which is real photography of something the
+    /// shopper can actually buy. The queries run one at a time: nine at once is a burst the
+    /// storefront throttles, and a throttled query would leave a blank tile rather than a slow one.
     private func loadImages() async {
         guard images.isEmpty else { return }
-        guard let collections = try? await client.collections(first: 250) else { return }
+
         var found: [String: URL] = [:]
-        for collection in collections {
-            guard let url = collection.imageURL else { continue }
-            found[collection.handle] = url
+        if let collections = try? await client.collections(first: 250) {
+            for collection in collections {
+                guard let url = collection.imageURL else { continue }
+                found[collection.handle] = url
+            }
         }
         images = found
+
+        for department in departments where found[department.handle] == nil {
+            guard
+                let page = try? await client.products(inCollection: department.handle, first: 1, after: nil),
+                let url = page.products.first?.imageURL
+            else { continue }
+            found[department.handle] = url
+            images = found
+        }
     }
 }

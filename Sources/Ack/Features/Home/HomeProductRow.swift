@@ -61,10 +61,20 @@ struct HomeProductRow: View {
             hasFailed = true
             return
         }
-        do {
-            products = try await client.products(inCollection: collectionHandle, first: limit, after: nil).products
-        } catch {
-            hasFailed = true
+        // One retry: the home screen asks the store for several rows at once, and a row that loses
+        // that race should say so only after a second try rather than on the first refusal.
+        for attempt in 0..<2 {
+            do {
+                products = try await client.products(inCollection: collectionHandle, first: limit, after: nil).products
+                hasFailed = false
+                return
+            } catch {
+                if attempt == 0 {
+                    try? await Task.sleep(for: .seconds(1))
+                    continue
+                }
+                hasFailed = true
+            }
         }
     }
 }
