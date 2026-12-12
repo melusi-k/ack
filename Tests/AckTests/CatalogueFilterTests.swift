@@ -49,12 +49,17 @@ struct CatalogueFilterTests {
     /// The catalogue hands its filter to the shop, which is what lets a collection answer a size
     /// exactly instead of the app checking a page of products.
     @Test func theCataloguePassesItsFilterToTheShop() async {
-        let client = RecordingCatalogueClient(pages: [[product(id: "a", size: "M", inStock: true)]])
+        let page = [product(id: "a", size: "M", inStock: true)]
+        let client = RecordingCatalogueClient(pages: [page, page])
         let store = ShopStore(client: client)
+
+        // The screen's own order: the shopper opens a collection, then narrows it from the filter
+        // sheet, which asks the shop again. Opening a collection clears what the last one was
+        // narrowed by, so a filter set before that point is gone by design.
+        await store.selectCollection("kids")
         store.catalogueFilter.toggleSize("M")
         store.catalogueFilter.inStockOnly = true
-
-        await store.selectCollection("kids")
+        await store.loadCatalogue()
 
         #expect(client.recorder.last?.sizes == ["M"])
         #expect(client.recorder.last?.inStockOnly == true)
