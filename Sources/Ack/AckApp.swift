@@ -3,6 +3,8 @@ import SwiftUI
 @main
 struct AckApp: App {
     @State private var shop: ShopStore
+    /// The saved products. On this phone, so the app owns it next to the shop store.
+    @State private var wishlist: WishlistStore
 
     /// Built once and shared: the shop store pages the catalogue with it, and the home screen
     /// reads its carousels from the same shop.
@@ -18,12 +20,14 @@ struct AckApp: App {
         }
         self.client = client
         _shop = State(initialValue: ShopStore(client: client, isSampleCatalogue: configuration == nil))
+        _wishlist = State(initialValue: WishlistStore())
     }
 
     var body: some Scene {
         WindowGroup {
             ContentView(client: client)
                 .environment(shop)
+                .environment(wishlist)
                 .tint(AckTheme.accent)
                 .task { await shop.loadCatalogue() }
         }

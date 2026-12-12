@@ -62,6 +62,11 @@ struct ProductDetailView: View {
         }
         .navigationTitle(product.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                SaveHeartButton(product: product)
+            }
+        }
     }
 
     /// A hook for capturing the size row on CI: launched with `-captureScrollSizes`, the page
