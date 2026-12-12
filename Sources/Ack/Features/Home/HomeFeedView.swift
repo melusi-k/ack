@@ -121,7 +121,9 @@ private struct HomeHeroBlock: View {
         VStack(alignment: .leading, spacing: 8) {
             BannerImage(url: block.imageURL) { shape = $0 }
                 .accessibilityLabel(block.heading)
-            if shape == .strip || block.imageURL == nil {
+            // The heading stands in whenever the artwork is not drawn: a strip is too small to read,
+            // and artwork that has not loaded must never leave a bare link.
+            if shape != .banner || block.imageURL == nil {
                 Text(block.heading)
                     .font(BrandTokens.Typography.title)
                     .foregroundStyle(BrandTokens.ColorRole.textPrimary)
