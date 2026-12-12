@@ -157,15 +157,12 @@ struct ContentView: View {
         }
         appliedCaptureSaved = true
 
-        // The home feed's blocks are not the catalogue, so the store holds no products to save
-        // until the catalogue is asked for. A capture launch asks for it rather than waiting on a
-        // tap that never comes.
-        if shop.products.isEmpty {
-            await shop.loadCatalogue()
-        }
+        // The catalogue starts as the bundled sample, and the sample carries no pictures. Ask the
+        // store for the real first page, which is what a saved grid should show.
+        await shop.loadCatalogue()
 
         var attempts = 0
-        while shop.products.isEmpty && attempts < 10 {
+        while shop.products.contains(where: { $0.imageURL != nil }) == false && attempts < 15 {
             try? await Task.sleep(for: .seconds(1))
             attempts += 1
         }

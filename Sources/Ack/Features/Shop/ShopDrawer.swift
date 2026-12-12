@@ -26,6 +26,13 @@ struct ShopDrawer: View {
                 }
             }
             .listStyle(.plain)
+            #if DEBUG
+            // The capture workflow cannot scroll, and the five curated shops sit below the nine
+            // departments. A second shot starts the list at its end so both are photographed.
+            .defaultScrollAnchor(
+                ProcessInfo.processInfo.arguments.contains("-captureDrawerBottom") ? .bottom : .top
+            )
+            #endif
             .navigationTitle(openDepartment?.title ?? "Shop")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
