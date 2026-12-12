@@ -1,4 +1,4 @@
-# Re-pushed: the previous run took all four screenshots and then failed on its git push (runner DNS).
+# The branch now carries main (79fdd18) plus this change; this push exists so CI runs on the head that merges.
 name: Capture the home screen
 
 # Screenshots of the rebuilt home screen in light and dark: the pill row and department grid at the
