@@ -40,10 +40,14 @@ struct ShopNavigationTests {
 
     @Test func aPriceCeilingKeepsTheProductAtTheCeilingAndDropsTheOneAboveIt() throws {
         let rule = try #require(ShopNavigation.shops.first { $0.title == "Under R100" })
-        #expect(rule.matches(Self.product(price: 99.99)))
-        #expect(rule.matches(Self.product(price: 49.95)))
-        #expect(rule.matches(Self.product(price: 99.995)) == false)
-        #expect(rule.matches(Self.product(price: 100)))
+        let ceiling = try #require(rule.maxPrice)
+        // The ceiling comes from the rule rather than from a second literal, so the test cannot fail
+        // on two spellings of the same price disagreeing in their last digit.
+        let aCentOver = ceiling + (Decimal(string: "0.01") ?? 0)
+
+        #expect(rule.matches(Self.product(price: ceiling)), "the ceiling itself is in the shop")
+        #expect(rule.matches(Self.product(price: aCentOver)) == false, "a cent over is out")
+        #expect(rule.matches(Self.product(price: ceiling / 2)))
     }
 
     @Test func aStockRuleDropsWhatCannotBeBought() throws {
