@@ -24,6 +24,10 @@ struct ShopView: View {
     @State private var isShowingFilters = false
     /// Taps on the Shop tab while it is already showing.
     @Environment(TabReselection.self) private var reselection
+    #if DEBUG
+    /// Whether a capture launch has already narrowed the grid, so it is narrowed once.
+    @State private var appliedCaptureFilter = false
+    #endif
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 16)]
 
@@ -93,11 +97,17 @@ struct ShopView: View {
             openedInitialDepartment = true
             if let initialRule {
                 await shop.openRule(initialRule)
+                #if DEBUG
+                await applyCatalogueFilterForCapture()
+                #endif
                 return
             }
             guard let handle = initialDepartmentHandle,
                   let department = ShopNavigation.department(for: handle) else { return }
             await shop.selectDepartment(department)
+            #if DEBUG
+            await applyCatalogueFilterForCapture()
+            #endif
         }
         .refreshable { await shop.loadCatalogue() }
         .onChange(of: reselection.count(for: .shop)) { _, _ in
@@ -105,6 +115,41 @@ struct ShopView: View {
         }
         }
     }
+
+    #if DEBUG
+    /// The capture hook for the catalogue's own filter: launched with `-captureCatalogueFilter`, the
+    /// screen narrows itself the way the filter sheet does, choosing a size the grid it just loaded
+    /// actually offers, so a screenshot shows a narrowed grid rather than a claim that one is
+    /// possible. It runs after the department has opened, because opening one clears the filter by
+    /// design, and a filter set before that point would be gone.
+    private func applyCatalogueFilterForCapture() async {
+        guard
+            appliedCaptureFilter == false,
+            ProcessInfo.processInfo.arguments.contains("-captureCatalogueFilter"),
+            shop.canFilterCatalogue,
+            shop.catalogueFilter.isClear,
+            let size = Self.captureSize(from: shop.products)
+        else {
+            return
+        }
+        appliedCaptureFilter = true
+        shop.catalogueFilter.toggleSize(size)
+        await shop.loadCatalogue()
+    }
+
+    /// The size most of the products on screen offer, so the narrowed grid has something in it. A
+    /// capture that picked a size the department does not stock would photograph an empty grid and
+    /// say nothing about the filter.
+    static func captureSize(from products: [Product]) -> String? {
+        let counts = products.flatMap(\.sizes).reduce(into: [String: Int]()) { counts, size in
+            counts[size, default: 0] += 1
+        }
+        // Ties go to the size that sorts first, so the same catalogue always photographs the same way.
+        return counts.max { left, right in
+            left.value == right.value ? left.key > right.key : left.value < right.value
+        }?.key
+    }
+    #endif
 
     @ViewBuilder
     private var catalogueContent: some View {

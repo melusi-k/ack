@@ -55,9 +55,13 @@ final class ShopStore {
     /// they are what used to empty this grid: a shot of a full shelf says nothing on its own about a
     /// search field holding "tights" unless the note says so.
     var captureCatalogueNote: String {
+        var note = lastCatalogueNote
+        if catalogueFilter.isClear == false {
+            note += ", narrowing: \(catalogueFilter.captureDescription)"
+        }
         let words = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard words.isEmpty == false else { return lastCatalogueNote }
-        return "\(lastCatalogueNote), with \"\(words)\" in the search field"
+        guard words.isEmpty == false else { return note }
+        return "\(note), with \"\(words)\" in the search field"
     }
     #endif
 

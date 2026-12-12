@@ -47,7 +47,6 @@ struct ContentView: View {
     #if DEBUG
     @State private var isCapturingBag = false
     @State private var appliedCaptureDepartment = false
-    @State private var appliedCatalogueFilter = false
     @State private var appliedCaptureDrawer = false
     @State private var appliedCaptureSaved = false
     #endif
@@ -110,7 +109,6 @@ struct ContentView: View {
         .task { await openDrawerForCapture() }
         .task { await seedSavedForCapture() }
         .task { await openDepartmentForCapture() }
-        .task { await applyCatalogueFilterForCapture() }
         #endif
         // Last in the chain, so the capture covers above inherit it as well.
         .environment(reselection)
@@ -313,20 +311,6 @@ struct ContentView: View {
         navigation.open(handle: handle)
     }
 
-    /// A hook for capturing the catalogue's own filter: launched with `-captureCatalogueSize <size>`,
-    /// the app narrows the grid it was opened on and reloads it. Debug builds only.
-    private func applyCatalogueFilterForCapture() async {
-        guard
-            appliedCatalogueFilter == false,
-            let size = ProcessInfo.processInfo.catalogueSizeArgument
-        else {
-            return
-        }
-        appliedCatalogueFilter = true
-        shop.catalogueFilter.toggleSize(size)
-        await shop.loadCatalogue()
-    }
-
     private var captureProduct: Binding<Product?> {
         let handle = ProcessInfo.processInfo.captureProductHandle
         let wantsFirstProduct = ProcessInfo.processInfo.capturesFirstProduct
@@ -399,17 +383,6 @@ private extension ProcessInfo {
     var captureSearchText: String? {
         guard
             let index = arguments.firstIndex(of: "-captureSearchText"),
-            arguments.index(after: index) < arguments.endIndex
-        else {
-            return nil
-        }
-        return arguments[arguments.index(after: index)]
-    }
-
-    /// The size given as `-captureCatalogueSize <size>` on the command line, if any.
-    var catalogueSizeArgument: String? {
-        guard
-            let index = arguments.firstIndex(of: "-captureCatalogueSize"),
             arguments.index(after: index) < arguments.endIndex
         else {
             return nil

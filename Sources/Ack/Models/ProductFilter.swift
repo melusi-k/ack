@@ -78,6 +78,20 @@ struct ProductFilter: Equatable, Sendable {
         return count
     }
 
+    #if DEBUG
+    /// What this narrowing asked the shop for, in the words the debug line a capture photographs
+    /// uses. Debug builds only.
+    var captureDescription: String {
+        var parts: [String] = []
+        if sizes.isEmpty == false {
+            parts.append("size \(sizes.sorted().joined(separator: "/"))")
+        }
+        if inStockOnly { parts.append("in stock only") }
+        if let priceRange { parts.append(priceRange.title) }
+        return parts.isEmpty ? "none" : parts.joined(separator: ", ")
+    }
+    #endif
+
     /// Drops every filter and keeps the chosen order: clearing filters must not silently reorder the
     /// results the shopper is looking at.
     mutating func clear() {
