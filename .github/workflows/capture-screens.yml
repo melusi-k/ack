@@ -1,6 +1,6 @@
 name: Capture the app's screens
 
-# Seven screenshots of the app as it ships: the home feed, the catalogue inside a department, a
+# Eight screenshots of the app as it ships: the home feed, the catalogue inside a department, a
 # product page, the bag, the shop drawer open, the Account tab, and the Saved grid filled. A
 # simulator cannot be tapped from a workflow, so each screen is opened by a DEBUG launch argument
 # instead: `-captureDepartment <handle>`, `-captureProduct <handle>`, `-captureBag`,
@@ -126,6 +126,8 @@ jobs:
           shoot bag 15 -captureBag
           # The drawer open: the nine departments, then the five curated shops.
           shoot drawer 30 -captureDrawer
+          # The same drawer from its end, where the five curated shops sit.
+          shoot drawer-shops 30 -captureDrawer -captureDrawerBottom
           # The Account tab: Saved with a count, then the store's four service pages.
           shoot account 25 -captureSaved
           # The Saved grid, filled from the catalogue the app loaded.
