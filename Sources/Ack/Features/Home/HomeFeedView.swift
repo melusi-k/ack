@@ -50,6 +50,11 @@ struct HomeFeedView: View {
                     HomeProductRow(heading: "A-List Styles", collectionHandle: "a-list", client: client)
                         .id(HomeSection.aList)
 
+                    // The reference's For You rows. Each one names the store collection it draws
+                    // from, because only the wishlist row knows anything about this shopper.
+                    ForYouSection(client: client)
+                        .id(HomeSection.forYou)
+
                     if case .failed = phase {
                         ContentUnavailableView(
                             "The home screen could not be loaded",
@@ -113,6 +118,7 @@ enum HomeSection: String, Hashable {
     case departments
     case hero
     case aList
+    case forYou
     case rows
 }
 

@@ -248,7 +248,7 @@ struct ContentView: View {
     private func seedSavedForCapture() async {
         guard
             appliedCaptureSaved == false,
-            ProcessInfo.processInfo.capturesSaved
+            ProcessInfo.processInfo.capturesSaved || ProcessInfo.processInfo.capturesWishlist
         else {
             return
         }
@@ -268,7 +268,11 @@ struct ContentView: View {
             wishlist.toggle(product)
         }
 
-        selectedTab = .account
+        // `-captureWishlist` fills the wishlist and stays on the Shop tab, so the home screen's
+        // wishlist row can be photographed; `-captureSaved` opens the Account tab as well.
+        if ProcessInfo.processInfo.capturesSaved {
+            selectedTab = .account
+        }
     }
 
     /// A hook for capturing the catalogue on CI: launched with `-captureDepartment <handle>`, the
@@ -317,6 +321,9 @@ private extension ProcessInfo {
 
     /// True when the app was launched with `-captureSaved`.
     var capturesSaved: Bool { arguments.contains("-captureSaved") }
+
+    /// True when the app was launched with `-captureWishlist`: save a few products, stay on Shop.
+    var capturesWishlist: Bool { arguments.contains("-captureWishlist") }
 
     var captureDepartmentHandle: String? {
         guard
