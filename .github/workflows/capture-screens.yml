@@ -103,6 +103,12 @@ jobs:
             xcrun simctl launch "$SIM" com.melusi.ack "$@"
             sleep "$wait"
             xcrun simctl io "$SIM" screenshot "$screen.png"
+            # If the app died before the shot, the report says why. Without it a springboard
+            # screenshot is a mystery.
+            if compgen -G "$HOME/Library/Logs/DiagnosticReports/Ack"*.ips > /dev/null; then
+              echo "--- newest crash report ---"
+              head -40 "$(ls -t "$HOME"/Library/Logs/DiagnosticReports/Ack*.ips | head -1)"
+            fi
             sips -Z 1200 "$screen.png" --out "$screen-small.png" >/dev/null
             base64 < "$screen-small.png" > "shots/${NAME}-${screen}.png.b64"
             printf '%s\n' "$screen, build ${GITHUB_RUN_NUMBER}, head ${GITHUB_SHA}, workflow run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" > "shots/${NAME}-${screen}.txt"
@@ -118,7 +124,7 @@ jobs:
           # The bag with one real product in it.
           shoot bag 15 -captureBag
           # The drawer open: the nine departments, then the five curated shops.
-          shoot drawer 25 -captureDrawer
+          shoot drawer 30 -captureDrawer
           # The Account tab: Saved with a count, then the store's four service pages.
           shoot account 25 -captureSaved
           # The Saved grid, filled from the catalogue the app loaded.
