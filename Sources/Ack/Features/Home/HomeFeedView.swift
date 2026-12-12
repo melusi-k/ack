@@ -117,13 +117,24 @@ private struct HomeHeroBlock: View {
     /// a sliver of picture.
     @State private var shape: BannerShape = .unknown
 
+    /// The width the block is drawn at, measured on the block itself. The artwork's own width is
+    /// not a safe measure: a strip draws nothing, so a width taken from it would feed back into
+    /// the choice and flip it.
+    @State private var width: CGFloat = 0
+
+    /// The picture for this width: the store's phone artwork when the block has one and the space
+    /// is narrow, otherwise the desktop artwork.
+    private var artworkURL: URL? {
+        BannerArtwork.url(desktop: block.imageURL, mobile: block.mobileImageURL, width: width)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            BannerImage(url: block.imageURL) { shape = $0 }
+            BannerImage(url: artworkURL) { shape = $0 }
                 .accessibilityLabel(block.heading)
             // The heading stands in whenever the artwork is not drawn: a strip is too small to read,
             // and artwork that has not loaded must never leave a bare link.
-            if shape != .banner || block.imageURL == nil {
+            if shape != .banner || artworkURL == nil {
                 Text(block.heading)
                     .font(BrandTokens.Typography.title)
                     .foregroundStyle(BrandTokens.ColorRole.textPrimary)
@@ -146,6 +157,11 @@ private struct HomeHeroBlock: View {
             }
         }
         .padding(.horizontal)
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.width
+        } action: { newWidth in
+            width = newWidth
+        }
     }
 }
 
@@ -153,9 +169,16 @@ private struct HomeHeroBlock: View {
 private struct HomePromoBlock: View {
     let block: HomeBlock
 
+    /// The width the block is drawn at, as in the hero above.
+    @State private var width: CGFloat = 0
+
+    private var artworkURL: URL? {
+        BannerArtwork.url(desktop: block.imageURL, mobile: block.mobileImageURL, width: width)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            BannerImage(url: block.imageURL)
+            BannerImage(url: artworkURL)
                 .accessibilityHidden(true)
             Text(block.heading)
                 .font(BrandTokens.Typography.title)
@@ -179,6 +202,11 @@ private struct HomePromoBlock: View {
         }
         .padding(.horizontal)
         .accessibilityElement(children: .combine)
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.width
+        } action: { newWidth in
+            width = newWidth
+        }
     }
 }
 
