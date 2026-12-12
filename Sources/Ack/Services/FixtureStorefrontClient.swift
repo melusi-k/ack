@@ -32,13 +32,30 @@ struct FixtureStorefrontClient: StorefrontClient {
             matching = catalogue
         }
 
+        return page(of: matching, first: first, after: after)
+    }
+
+    /// The same search contract the live client answers: the filter, the words and the order, applied
+    /// to the fixed catalogue instead of the network.
+    func searchProducts(text: String, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage {
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matching = catalogue
+            .filter { filter.matches($0) }
+            .filter { words.isEmpty || $0.title.localizedCaseInsensitiveContains(words) }
+            .ordered(by: filter.sort)
+        return page(of: matching, first: first, after: after)
+    }
+
+    /// One page of a list, in the shape the live store answers with: the products, whether there is
+    /// another page, and a cursor that is the index of the next one.
+    private func page(of matching: [Product], first: Int, after: String?) -> ProductPage {
         let start = after.flatMap(Int.init) ?? 0
         guard start >= 0, start < matching.count, first > 0 else { return .empty }
 
         let limit = min(min(first, pageSize), matching.count - start)
-        let page = Array(matching[start..<(start + limit)])
+        let slice = Array(matching[start..<(start + limit)])
         let next = start + limit
         let hasNextPage = next < matching.count
-        return ProductPage(products: page, hasNextPage: hasNextPage, endCursor: hasNextPage ? String(next) : nil)
+        return ProductPage(products: slice, hasNextPage: hasNextPage, endCursor: hasNextPage ? String(next) : nil)
     }
 }

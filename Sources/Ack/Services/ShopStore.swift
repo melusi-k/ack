@@ -16,7 +16,23 @@ final class ShopStore {
         case failed(String)
     }
 
+    /// What the search screen should say about the search it is showing. `results` covers an honest
+    /// empty answer as well as a full one: no match is an answer, not a failure.
+    enum SearchState: Equatable {
+        case idle
+        case searching
+        case results
+        case failed(String)
+    }
+
     static let pageSize = 12
+
+    /// A search asks for more products than the feed does, because a size filter is checked here
+    /// rather than at the store and a narrow size can leave a short page.
+    static let searchPageSize = 24
+
+    /// What a search asks for when a size filter is on, since the size is checked on what arrives.
+    static let sizeFilteredPageSize = 60
 
     private(set) var products: [Product]
     private(set) var collections: [StorefrontCollection]
@@ -37,6 +53,16 @@ final class ShopStore {
 
     private let client: StorefrontClient?
     private var nextCursor: String?
+
+    /// The narrowing the shopper has put on the search, and the order they asked for.
+    var filter = ProductFilter()
+    private(set) var searchResults: [Product] = []
+    private(set) var searchState: SearchState = .idle
+
+    /// How many products the current search asked the store for. A size filter is checked on these,
+    /// so the screen can say what the check covered.
+    private(set) var searchedProductLimit: Int = 0
+    private var searchCursor: String?
 
     init(
         client: StorefrontClient? = nil,
@@ -171,6 +197,99 @@ final class ShopStore {
         case .decoding:
             return "The shop sent something this app could not read."
         }
+    }
+
+    // MARK: - Search
+
+    /// Runs the current words and filter against the store. A filter on its own is a search; an empty
+    /// box with no filter is not, and asking the store for nothing would either return the whole
+    /// catalogue or fail, so it is not sent.
+    func search() async {
+        let words = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard words.isEmpty == false || filter.isClear == false else {
+            searchResults = []
+            searchCursor = nil
+            searchState = .idle
+            return
+        }
+
+        guard let client else {
+            searchResults = Product.fixtureCatalogue
+                .filter { filter.matches($0) }
+                .filter { matchesQuery($0) }
+                .ordered(by: filter.sort)
+            searchCursor = nil
+            searchState = .results
+            return
+        }
+
+        searchState = .searching
+        searchedProductLimit = firstPageSize
+        do {
+            let page = try await client.searchProducts(
+                text: words,
+                filter: filter,
+                first: firstPageSize,
+                after: nil
+            )
+            // The store answers the words, the collection, the price and the availability. Size is
+            // checked here, because the product query has no term for a size that is in stock.
+            searchResults = page.products.filter { filter.matches($0) }
+            searchCursor = page.hasNextPage ? page.endCursor : nil
+            searchState = .results
+        } catch {
+            searchCursor = nil
+            searchResults = []
+            searchState = .failed(Self.message(for: error))
+        }
+    }
+
+    /// How many products to ask for first: more when a size filter will be checked here.
+    private var firstPageSize: Int {
+        filter.sizes.isEmpty ? Self.searchPageSize : Self.sizeFilteredPageSize
+    }
+
+    /// The next page of the same search, appended without duplicates.
+    func loadMoreSearchResults() async {
+        guard let client, let cursor = searchCursor else { return }
+        do {
+            let page = try await client.searchProducts(
+                text: searchText.trimmingCharacters(in: .whitespacesAndNewlines),
+                filter: filter,
+                first: firstPageSize,
+                after: cursor
+            )
+            let known = Set(searchResults.map(\.id))
+            searchResults.append(
+                contentsOf: page.products.filter { filter.matches($0) && known.contains($0.id) == false }
+            )
+            searchCursor = page.hasNextPage ? page.endCursor : nil
+        } catch {
+            searchCursor = nil
+            searchState = .failed(Self.message(for: error))
+        }
+    }
+
+    /// True when the store has another page of this search to ask for.
+    var canLoadMoreSearchResults: Bool { searchCursor != nil }
+
+    /// Clears every filter in one action and runs the search again, so the results on screen match
+    /// what the filter control says.
+    func clearFilters() async {
+        filter.clear()
+        await search()
+    }
+
+    /// Picks a collection for the search and runs it, the way the shop's pills reload the catalogue.
+    func selectSearchCollection(_ handle: String?) async {
+        guard filter.collectionHandle != handle else { return }
+        filter.collectionHandle = handle
+        await search()
+    }
+
+    private func matchesQuery(_ product: Product) -> Bool {
+        let words = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return words.isEmpty || product.title.localizedCaseInsensitiveContains(words)
     }
 
     // MARK: - Bag
