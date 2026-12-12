@@ -31,6 +31,9 @@ final class ShopStore {
     private(set) var selectedDepartment: ShopDepartment?
     /// The subcategory inside the selected department, by store handle. Nil is the whole department.
     private(set) var selectedCollectionHandle: String?
+    /// The curated shop the catalogue was opened from, when it was opened from one. Nil means a
+    /// department, a subcategory, or the whole shop.
+    private(set) var activeRule: ShopRule?
 
     private let client: StorefrontClient?
     private var nextCursor: String?
@@ -47,12 +50,16 @@ final class ShopStore {
         self.isSampleCatalogue = isSampleCatalogue
     }
 
-    /// What the catalogue screen calls itself: the department when one is open, the shop otherwise.
-    var screenTitle: String { selectedDepartment?.title ?? "Ackermans" }
+    /// What the catalogue screen calls itself: the shop when one is open, the department when one is
+    /// open, the whole shop otherwise.
+    var screenTitle: String { activeRule?.title ?? selectedDepartment?.title ?? "Ackermans" }
 
     /// The collection the grid is asking the store for: the subcategory when one is chosen, otherwise
     /// the department, otherwise the whole shop.
-    private var queryHandle: String? { selectedCollectionHandle ?? selectedDepartment?.handle }
+    private var queryHandle: String? {
+        if let activeRule { return activeRule.scope }
+        return selectedCollectionHandle ?? selectedDepartment?.handle
+    }
 
     /// The selected department, for code that thinks in the collections the app models.
     var selectedCollection: ProductCollection? {
@@ -60,15 +67,16 @@ final class ShopStore {
         set { selectedCollectionHandle = newValue?.rawValue }
     }
 
-    /// Products matching the selected collection and the current search text.
+    /// Products matching the selected collection, the open shop's rule, and the current search text.
     var visibleProducts: [Product] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         return products.filter { product in
+            let matchesRule = activeRule?.matches(product) ?? true
             let matchesCollection = selectedCollectionHandle.map { handle in
                 product.collectionHandles.contains(handle)
             } ?? true
             let matchesQuery = query.isEmpty || product.title.localizedCaseInsensitiveContains(query)
-            return matchesCollection && matchesQuery
+            return matchesRule && matchesCollection && matchesQuery
         }
     }
 
@@ -120,15 +128,28 @@ final class ShopStore {
     /// Opens a department from the pill row. Any subcategory filter belongs to the department it was
     /// chosen in, so it is cleared rather than carried across.
     func selectDepartment(_ department: ShopDepartment?) async {
-        guard department?.handle != selectedDepartment?.handle else { return }
+        guard department?.handle != selectedDepartment?.handle || activeRule != nil else { return }
+        activeRule = nil
         selectedDepartment = department
         selectedCollectionHandle = nil
         await loadCatalogue()
     }
 
     func selectCollection(_ handle: String?) async {
-        guard handle != selectedCollectionHandle else { return }
+        guard handle != selectedCollectionHandle || activeRule != nil else { return }
+        activeRule = nil
         selectedCollectionHandle = handle
+        await loadCatalogue()
+    }
+
+    /// Opens a curated shop: a rule over the catalogue rather than a collection the store made. Any
+    /// department or subcategory belongs to the screen the shopper came from, so both are cleared
+    /// rather than carried into the shop's grid.
+    func openRule(_ rule: ShopRule) async {
+        guard rule != activeRule else { return }
+        activeRule = rule
+        selectedDepartment = nil
+        selectedCollectionHandle = nil
         await loadCatalogue()
     }
 

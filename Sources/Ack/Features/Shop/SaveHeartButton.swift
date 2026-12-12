@@ -1,0 +1,30 @@
+import SwiftUI
+
+/// The heart: the one control that saves a product to the wishlist, on a product card and on the
+/// product page, so it looks and reads the same in both places.
+///
+/// It sits outside the card's own link on purpose. A button inside a link's label swallows or
+/// forwards the tap depending on where it lands, and saving a product must not also open it.
+struct SaveHeartButton: View {
+    let product: Product
+
+    @Environment(WishlistStore.self) private var wishlist
+
+    var body: some View {
+        Button {
+            wishlist.toggle(product)
+        } label: {
+            Image(systemName: isSaved ? "heart.fill" : "heart")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(isSaved ? AckTheme.accent : Color.primary)
+                .padding(7)
+                .background(.ultraThinMaterial, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isSaved ? "Remove \(product.title) from saved" : "Save \(product.title)")
+        .accessibilityAddTraits(isSaved ? .isSelected : [])
+    }
+
+    private var isSaved: Bool { wishlist.contains(product) }
+}
