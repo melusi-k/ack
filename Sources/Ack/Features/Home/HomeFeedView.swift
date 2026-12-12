@@ -48,17 +48,40 @@ struct HomeFeedView: View {
                     systemImage: "square.grid.2x2"
                 )
             case .loaded(let blocks):
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 28) {
-                        ForEach(blocks) { block in
-                            blockView(block)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 28) {
+                            ForEach(blocks) { block in
+                                blockView(block)
+                                    .id(block.id)
+                            }
                         }
+                        .padding(.vertical, 16)
                     }
-                    .padding(.vertical, 16)
+                    .background(BrandTokens.ColorRole.surface)
+                    .task { scrollForCapture(proxy, blocks: blocks) }
                 }
-                .background(BrandTokens.ColorRole.surface)
             }
         }
+    }
+
+    /// A hook for capturing a block on CI: launched with `-captureHomeBlock <position>`, the feed
+    /// scrolls to that block once it has drawn, so a block below the fold can be photographed.
+    /// Debug builds only, and with the argument absent nothing moves.
+    private func scrollForCapture(_ proxy: ScrollViewProxy, blocks: [HomeBlock]) {
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        guard
+            let index = arguments.firstIndex(of: "-captureHomeBlock"),
+            arguments.count > index + 1,
+            let position = Int(arguments[index + 1]),
+            let block = blocks.first(where: { $0.position == position })
+        else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            withAnimation { proxy.scrollTo(block.id, anchor: .top) }
+        }
+        #endif
     }
 
     @ViewBuilder
@@ -89,12 +112,22 @@ struct HomeFeedView: View {
 private struct HomeHeroBlock: View {
     let block: HomeBlock
 
+    /// What shape the artwork turned out to be. A desktop strip is not drawn: at phone width its
+    /// words would be a few points tall, so the block says its heading in words instead of showing
+    /// a sliver of picture.
+    @State private var shape: BannerShape = .unknown
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            RemoteImage(url: block.imageURL)
-                .frame(height: 220)
-                .clipShape(RoundedRectangle(cornerRadius: BrandTokens.Radius.large))
+            BannerImage(url: block.imageURL) { shape = $0 }
                 .accessibilityLabel(block.heading)
+            // The heading stands in whenever the artwork is not drawn: a strip is too small to read,
+            // and artwork that has not loaded must never leave a bare link.
+            if shape != .banner || block.imageURL == nil {
+                Text(block.heading)
+                    .font(BrandTokens.Typography.title)
+                    .foregroundStyle(BrandTokens.ColorRole.textPrimary)
+            }
             if let link = block.linkURL {
                 if let route = ShopRoute.route(for: link) {
                     NavigationLink(value: route) {
@@ -122,9 +155,7 @@ private struct HomePromoBlock: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            RemoteImage(url: block.imageURL)
-                .frame(height: 180)
-                .clipShape(RoundedRectangle(cornerRadius: BrandTokens.Radius.large))
+            BannerImage(url: block.imageURL)
                 .accessibilityHidden(true)
             Text(block.heading)
                 .font(BrandTokens.Typography.title)
