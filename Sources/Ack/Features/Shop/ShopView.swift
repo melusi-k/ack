@@ -28,7 +28,7 @@ struct ShopView: View {
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 16)]
 
     var body: some View {
-        @Bindable var shop = shop
+        @Bindable var bindableShop = shop
         ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
@@ -84,7 +84,7 @@ struct ShopView: View {
             }
         }
         .sheet(isPresented: $isShowingFilters) {
-            FilterSheet(filter: $shop.catalogueFilter, subject: "products") {
+            FilterSheet(filter: $bindableShop.catalogueFilter, subject: "products") {
                 await shop.loadCatalogue()
             }
         }

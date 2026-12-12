@@ -7,7 +7,7 @@ struct SearchView: View {
     @Environment(TabReselection.self) private var reselection
 
     var body: some View {
-        @Bindable var shop = shop
+        @Bindable var bindableShop = shop
         NavigationStack {
             content
                 .navigationTitle("Search")
@@ -24,7 +24,7 @@ struct SearchView: View {
                     }
                 }
                 .sheet(isPresented: $isShowingFilters) {
-                    FilterSheet(filter: $shop.filter, subject: "results") {
+                    FilterSheet(filter: $bindableShop.filter, subject: "results") {
                         await shop.search()
                     }
                 }
