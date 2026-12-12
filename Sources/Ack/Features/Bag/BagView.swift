@@ -177,6 +177,7 @@ private struct BagLineRow: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
+            thumbnail
             VStack(alignment: .leading, spacing: 4) {
                 Text(line.product.title)
                 HStack(spacing: 6) {
@@ -209,6 +210,29 @@ private struct BagLineRow: View {
             )
             .labelsHidden()
             .accessibilityLabel("Quantity for \(line.product.title), size \(line.size)")
+        }
+    }
+
+    /// The store's photo for this line, so the bag can be scanned by eye. It fills a 3:4 frame on
+    /// white, the same treatment as the product page and the catalogue cards. A line the store has
+    /// no photo for shows nothing at all rather than an empty grey box.
+    @ViewBuilder
+    private var thumbnail: some View {
+        if let imageURL = line.product.imageURL {
+            Color.white
+                .frame(width: 60, height: 80)
+                .overlay {
+                    AsyncImage(url: imageURL) { image in
+                        image
+                            .resizable()
+                            .scaledToFill()
+                    } placeholder: {
+                        Color.clear
+                    }
+                }
+                .clipped()
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .accessibilityHidden(true)
         }
     }
 
