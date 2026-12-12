@@ -103,7 +103,11 @@ struct ContentView: View {
             for _ in 0..<5 { shop.add(capped, size: size) }
         }
 
+        // A sold-out line belongs in the bag capture, where it shows the stock wording. A checkout
+        // capture needs a bag the store will accept, so the sold-out line is left out when the
+        // sheet is what is being captured.
         if
+            ProcessInfo.processInfo.arguments.contains("-captureCheckout") == false,
             let soldOut = storeProducts.first(where: {
                 $0.sizes.isEmpty == false && $0.availableSizes.count < $0.sizes.count
             }),
