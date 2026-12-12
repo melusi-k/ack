@@ -26,8 +26,35 @@ struct AccountView: View {
         NavigationStack(path: $path) {
             ScrollViewReader { proxy in
             List {
+                // The A+ member card sits at the top of Account in the reference. The card is the
+                // app's; the points are the account's, which this build does not have.
+                Section {
+                    AListCard()
+                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                        .listRowBackground(Color.clear)
+                }
+
                 saved
                     .id(TabTop.marker)
+
+                // Orders, addresses and payment methods: the reference has them, and each needs the
+                // customer account sign-in that is deferred, so each row says so and opens nothing.
+                Section {
+                    ForEach(AccountSummaryRow.allCases) { row in
+                        LabeledContent {
+                            Text(row.status)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.trailing)
+                        } label: {
+                            Label(row.title, systemImage: row.symbol)
+                        }
+                    }
+                } header: {
+                    Text("Your account")
+                } footer: {
+                    Text("These need the store's customer account sign-in, which this build does not have yet. The rows are here so the tab matches the app; they open nothing until sign-in exists.")
+                }
 
                 Section {
                     ForEach(AccountService.all) { service in
