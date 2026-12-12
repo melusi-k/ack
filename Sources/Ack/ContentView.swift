@@ -157,8 +157,15 @@ struct ContentView: View {
         }
         appliedCaptureSaved = true
 
+        // The home feed's blocks are not the catalogue, so the store holds no products to save
+        // until the catalogue is asked for. A capture launch asks for it rather than waiting on a
+        // tap that never comes.
+        if shop.products.isEmpty {
+            await shop.loadCatalogue()
+        }
+
         var attempts = 0
-        while shop.products.isEmpty && attempts < 20 {
+        while shop.products.isEmpty && attempts < 10 {
             try? await Task.sleep(for: .seconds(1))
             attempts += 1
         }
