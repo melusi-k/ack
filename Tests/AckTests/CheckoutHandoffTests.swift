@@ -14,7 +14,7 @@ struct CheckoutHandoffTests {
             sizes: sizes,
             variants: sizes.map { size in
                 ProductVariant(
-                    id: variantIDs[size] ?? "gid://shopify/ProductVariant/0",
+                    id: variantIDs[size] ?? "fixture-women-1-\(size)",
                     size: size,
                     isAvailable: true,
                     quantityAvailable: 9
