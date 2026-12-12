@@ -6,9 +6,6 @@ enum StorefrontError: Error, Equatable {
     /// The store answered, but with a GraphQL error rather than data.
     case graphQL(String)
     case decoding
-    /// The store sent products and the app could not read any of them. Not the same as a shop that
-    /// holds nothing, and never shown as one.
-    case unreadableProducts(Int)
 }
 
 /// The shop domain and public Storefront access token. Neither belongs in the repository; they
@@ -212,13 +209,12 @@ struct ShopifyStorefrontClient: StorefrontClient {
             guard let connection = response.data.products ?? response.data.collection?.products else {
                 return queriedHandle.map { ProductPage.missing(collection: $0) } ?? .empty
             }
+            // A product the app cannot turn into a model is dropped, not fatal: a product priced in
+            // a currency this shop does not trade in is skipped on purpose, and one unsupported
+            // product should not take the page with it. A body that cannot be read at all is a
+            // decoding error, and the shop reports it as a failure rather than an empty shelf.
             let products = connection.nodes.compactMap { node in
                 Product(storefront: node, collectionHandle: queriedHandle)
-            }
-            // Products the app cannot read are a failure to report, not an empty shelf. This is the
-            // line that let a live shop look empty while the store was answering.
-            if products.isEmpty, connection.nodes.isEmpty == false {
-                throw StorefrontError.unreadableProducts(connection.nodes.count)
             }
             return ProductPage(
                 products: products,

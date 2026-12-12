@@ -216,8 +216,6 @@ final class ShopStore {
             return "The shop refused the request: \(detail)"
         case .decoding:
             return "The shop sent something this app could not read."
-        case .unreadableProducts(let count):
-            return "The shop sent \(count) products and this build could not read any of them. That is a fault in the app, not an empty shop."
         }
     }
 
