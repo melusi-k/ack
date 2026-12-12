@@ -1,7 +1,7 @@
-name: collection probe
+name: app query probe
 
-# Throwaway: asks the live store what it returns for the collection handles the app passes, and
-# what the first page of a department looks like to a client-side price rule. Counts only.
+# Throwaway: runs the app's own collection query against the live store and reports what the app's
+# decoder would keep. Counts and currency codes only.
 on:
   push:
     branches:
@@ -32,6 +32,7 @@ jobs:
           mkdir -p probe
           python3 - <<'PY' > probe/summary.json
           import json, os, time, urllib.request, collections
+          from decimal import Decimal, InvalidOperation
 
           TOKEN = os.environ["SHOPIFY_STOREFRONT_TOKEN"]
           DOMAIN = os.environ.get("SHOPIFY_SHOP_DOMAIN", "ackermans-za.myshopify.com")
@@ -45,86 +46,71 @@ jobs:
                   "X-Shopify-Storefront-Access-Token": TOKEN,
               })
               with urllib.request.urlopen(req, timeout=90) as r:
-                  raw = r.read()
-              try:
-                  return json.loads(raw)
-              except Exception:
-                  return {"_unparsable": raw[:200].decode("utf-8", "replace")}
+                  return json.loads(r.read())
 
-          departments = ["mens", "women", "beauty", "shop-all-baby", "kids", "teens",
-                         "kids-school", "homeware", "connect"]
-          shops = ["kids", "shop-all-baby", "homeware", "the-summer-shop"]
-          subcategories = ["kids-new-arrivals", "connect-cellphones", "tech-accessories",
-                           "beauty-makeup", "mens-clothing"]
+          # Exactly the fields the app asks for.
+          FIELDS = """
+            id
+            handle
+            title
+            description
+            availableForSale
+            featuredImage { url }
+            priceRange { minVariantPrice { amount currencyCode } }
+            collections(first: 10) { nodes { handle } }
+            options { name values }
+            variants(first: 100) { nodes { id availableForSale quantityAvailable selectedOptions { name value } } }
+          """
 
-          COLL = ('query($h:String!){ collection(handle:$h){ id handle products(first:5){ '
-                  'nodes { id } } } }')
+          QUERY = ("query CollectionProducts($handle: String!, $first: Int!, $after: String) {"
+                   " collection(handle: $handle) { products(first: $first, after: $after) {"
+                   " pageInfo { hasNextPage endCursor } nodes {" + FIELDS + "} } } }")
 
-          report = {}
-          for h in departments + [s for s in shops if s not in departments] + subcategories:
-              try:
-                  r = sf(COLL, {"h": h})
-              except Exception as e:
-                  report[h] = {"error": type(e).__name__}
+          handles = ["kids", "connect", "beauty", "tech-accessories", "kids-new-arrivals"]
+
+          out = {}
+          for h in handles:
+              r = sf(QUERY, {"handle": h, "first": 12, "after": None})
+              errors = [e.get("message", "")[:140] for e in (r.get("errors") or [])][:3]
+              data = (r.get("data") or {})
+              coll = data.get("collection")
+              if coll is None:
+                  out[h] = {"collection": None, "errors": errors}
+                  time.sleep(0.3)
                   continue
-              if r.get("errors"):
-                  report[h] = {"graphql_errors": [e.get("message", "")[:120] for e in r["errors"]][:2]}
-              else:
-                  c = ((r.get("data") or {}).get("collection"))
-                  if c is None:
-                      report[h] = {"collection": None}
-                  else:
-                      nodes = ((c.get("products") or {}).get("nodes") or [])
-                      report[h] = {"collection": True, "first_page_nodes": len(nodes)}
-              time.sleep(0.25)
-
-          # What the first page of a collection looks like to a client-side price rule.
-          PAGE = ('query($h:String,$first:Int!){ %s }')
-          def page_prices(handle, first=24):
-              if handle:
-                  q = ('query($h:String!,$first:Int!){ collection(handle:$h){ products(first:$first){ '
-                       'nodes { priceRange { minVariantPrice { amount } } } } } }')
-                  r = sf(q, {"h": handle, "first": first})
-                  nodes = (((r.get("data") or {}).get("collection") or {}).get("products") or {}).get("nodes") or []
-              else:
-                  q = ('query($first:Int!){ products(first:$first){ nodes { priceRange { '
-                       'minVariantPrice { amount } } } } }')
-                  r = sf(q, {"first": first})
-                  nodes = (((r.get("data") or {}).get("products") or {}).get("nodes") or [])
-              prices = []
+              nodes = ((coll.get("products") or {}).get("nodes") or [])
+              currencies = collections.Counter()
+              parseable = 0
+              with_image = 0
+              with_size_option = 0
+              with_variants = 0
               for n in nodes:
+                  money = ((n.get("priceRange") or {}).get("minVariantPrice") or {})
+                  currencies[money.get("currencyCode")] += 1
                   try:
-                      prices.append(float(n["priceRange"]["minVariantPrice"]["amount"]))
-                  except Exception:
+                      Decimal(str(money.get("amount")))
+                      parseable += 1
+                  except (InvalidOperation, TypeError):
                       pass
-              return prices
-
-          rule_view = {}
-          for label, handle, ceiling in [
-              ("kids_under_100", "kids", 99.99),
-              ("baby_under_150", "shop-all-baby", 149.99),
-              ("homeware_under_300", "homeware", 299.99),
-              ("whole_catalogue_under_100", None, 99.99),
-          ]:
-              try:
-                  prices = page_prices(handle, 24)
-              except Exception as e:
-                  rule_view[label] = {"error": type(e).__name__}
-                  continue
-              rule_view[label] = {
-                  "first_page_count": len(prices),
-                  "under_ceiling_on_first_page": sum(1 for p in prices if p <= ceiling),
-                  "min_price": min(prices) if prices else None,
-                  "max_price": max(prices) if prices else None,
+                  if n.get("featuredImage"):
+                      with_image += 1
+                  if any((o.get("name") or "").lower() == "size" for o in (n.get("options") or [])):
+                      with_size_option += 1
+                  if ((n.get("variants") or {}).get("nodes") or []):
+                      with_variants += 1
+              out[h] = {
+                  "nodes": len(nodes),
+                  "currencies": dict(currencies),
+                  "amount_parseable": parseable,
+                  "with_featured_image": with_image,
+                  "with_size_option": with_size_option,
+                  "with_variants": with_variants,
+                  "has_next_page": ((coll.get("products") or {}).get("pageInfo") or {}).get("hasNextPage"),
+                  "errors": errors,
               }
-              time.sleep(0.25)
+              time.sleep(0.3)
 
-          summary = {
-              "api_version": VERSION,
-              "collections": report,
-              "rule_first_page": rule_view,
-          }
-          print(json.dumps(summary, indent=2))
+          print(json.dumps({"api_version": VERSION, "collections": out}, indent=2))
           PY
 
       - name: Push the summary
@@ -133,5 +119,5 @@ jobs:
           git config user.name "ack build agent"
           git config user.email "ack-build-agent@users.noreply.github.com"
           git add probe/summary.json
-          git commit -m "Collection probe summary"
+          git commit -m "App query probe summary"
           git push
