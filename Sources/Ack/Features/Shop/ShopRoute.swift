@@ -5,6 +5,9 @@ import Foundation
 enum ShopRoute: Hashable {
     /// The catalogue, opened on a store collection handle. Nil is the whole shop.
     case catalogue(handle: String?)
+    /// The catalogue, opened on one of the curated shops: a rule over the catalogue rather than a
+    /// collection the store made.
+    case shop(ShopRule)
     /// One product's page.
     case product(Product)
 }

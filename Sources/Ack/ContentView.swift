@@ -7,8 +7,9 @@ struct ContentView: View {
 
     @Environment(ShopStore.self) private var shop
 
-    /// The Shop tab's stack, so a capture launch can open the catalogue without a tap.
-    @State private var shopPath = NavigationPath()
+    /// Where the shop is: the Shop tab's stack and whether the drawer is open. A capture launch
+    /// opens a screen through the same model a tap uses.
+    @State private var navigation = ShopNavigationModel()
 
     #if DEBUG
     @State private var isCapturingBag = false
@@ -18,12 +19,14 @@ struct ContentView: View {
     var body: some View {
         TabView {
             Tab("Shop", systemImage: "square.grid.2x2.fill") {
-                NavigationStack(path: $shopPath) {
+                NavigationStack(path: Bindable(navigation).path) {
                     HomeFeedView(source: Self.homeContent, client: client)
                         .navigationDestination(for: ShopRoute.self) { route in
                             switch route {
                             case .catalogue(let handle):
                                 ShopView(initialDepartmentHandle: handle)
+                            case .shop(let rule):
+                                ShopView(initialRule: rule)
                             case .product(let product):
                                 ProductDetailView(product: product)
                             }
@@ -40,6 +43,10 @@ struct ContentView: View {
             Tab("Account", systemImage: "person.crop.circle") {
                 AccountView()
             }
+        }
+        .environment(navigation)
+        .sheet(isPresented: Bindable(navigation).isDrawerPresented) {
+            ShopDrawer()
         }
         #if DEBUG
         .fullScreenCover(item: captureProduct) { product in
@@ -117,7 +124,7 @@ struct ContentView: View {
             return
         }
         appliedCaptureDepartment = true
-        shopPath.append(ShopRoute.catalogue(handle: handle))
+        navigation.open(handle: handle)
     }
 
     private var captureProduct: Binding<Product?> {

@@ -112,6 +112,54 @@ enum ShopNavigation {
     ]
 
     /// The department a handle belongs to, if it is one of the departments.
+    /// The curated shops: rules over the live catalogue, not collections the store happens to have
+    /// made. Each one is data, with the rule in words next to it.
+    ///
+    /// Counted against the store's own product feed on 12 December 2026 (products / in stock then):
+    /// Under R100 2 835 / 2 430, Kids Under R100 939 / 812, Baby Under R150 1 070 / 968,
+    /// Homeware Under R300 90 / 90, The Summer Shop 453 / 387. The counts move with the catalogue;
+    /// the same feed's collection list claims 2 857 for The Summer Shop, which counts products that
+    /// are not published to the channel this app reads, so the reachable number is the lower one.
+    ///
+    /// A rule that stops returning products is a rule to change, not a bug to hide.
+    static let shops: [ShopRule] = [
+        ShopRule(
+            title: "Under R100",
+            scope: nil,
+            maxPrice: 99.99,
+            inStockOnly: true,
+            plainWords: "Every product in the shop priced at R99.99 or less, in stock. The only shop that reads the whole catalogue."
+        ),
+        ShopRule(
+            title: "Kids Under R100",
+            scope: "kids",
+            maxPrice: 99.99,
+            inStockOnly: true,
+            plainWords: "Products in the Kids department priced at R99.99 or less, in stock."
+        ),
+        ShopRule(
+            title: "Baby Under R150",
+            scope: "shop-all-baby",
+            maxPrice: 149.99,
+            inStockOnly: true,
+            plainWords: "Products in the Baby department priced at R149.99 or less, in stock."
+        ),
+        ShopRule(
+            title: "Homeware Under R300",
+            scope: "homeware",
+            maxPrice: 299.99,
+            inStockOnly: true,
+            plainWords: "Products in the Homeware department priced at R299.99 or less, in stock."
+        ),
+        ShopRule(
+            title: "The Summer Shop",
+            scope: "the-summer-shop",
+            maxPrice: nil,
+            inStockOnly: false,
+            plainWords: "The store's own Summer Shop collection as it stands. A handle set: the one shop here that borrows the store's list instead of curating its own."
+        )
+    ]
+
     static func department(for handle: String?) -> ShopDepartment? {
         guard let handle else { return nil }
         return departments.first { $0.handle == handle }

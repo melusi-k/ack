@@ -4,8 +4,16 @@ struct ShopView: View {
     /// The department this screen was opened on, if it was opened from a department. Nil shows the
     /// whole shop.
     let initialDepartmentHandle: String?
+    /// The curated shop this screen was opened from, if it was opened from one. Nil means it came
+    /// from a department, a subcategory, or the whole shop.
+    let initialRule: ShopRule?
 
     @Environment(ShopStore.self) private var shop
+
+    init(initialDepartmentHandle: String? = nil, initialRule: ShopRule? = nil) {
+        self.initialDepartmentHandle = initialDepartmentHandle
+        self.initialRule = initialRule
+    }
     @State private var openedInitialDepartment = false
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 16)]
@@ -26,6 +34,10 @@ struct ShopView: View {
         .task {
             guard openedInitialDepartment == false else { return }
             openedInitialDepartment = true
+            if let initialRule {
+                await shop.openRule(initialRule)
+                return
+            }
             guard let handle = initialDepartmentHandle,
                   let department = ShopNavigation.department(for: handle) else { return }
             await shop.selectDepartment(department)
@@ -46,6 +58,15 @@ struct ShopView: View {
                 "This collection is not in the app's shop channel",
                 systemImage: "shippingbox",
                 description: Text("The shop has it, but it is not published to the channel this app reads, so its products cannot be shown here.")
+            )
+            .padding(.top, 48)
+        } else if shop.visibleProducts.isEmpty, shop.activeRule != nil {
+            // A shop is a rule over the catalogue, so an empty shop is the rule answering, not a
+            // broken screen. Say that plainly instead of showing a failed load.
+            ContentUnavailableView(
+                "Nothing in this shop right now",
+                systemImage: "tag.slash",
+                description: Text("This shop is a rule over the catalogue and nothing matches it today. Try another shop or a department.")
             )
             .padding(.top, 48)
         } else if shop.visibleProducts.isEmpty {
