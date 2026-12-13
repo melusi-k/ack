@@ -147,7 +147,7 @@ final class ShopStore {
         products: [Product] = Product.fixtureCatalogue,
         collections: [StorefrontCollection] = StorefrontCollection.builtIn,
         isSampleCatalogue: Bool = false,
-        bagStorage: BagStorage = PhoneBagStorage()
+        bagStorage: BagStorage = TransientBagStorage()
     ) {
         self.client = client
         self.products = products

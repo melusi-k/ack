@@ -12,6 +12,14 @@ protocol BagStorage {
     func save(_ lines: [BagLine])
 }
 
+/// A bag that does not outlive the app run. The default, so anything that builds a shop without
+/// saying where its bag lives keeps the bag in memory: tests are the main caller, and one test's bag
+/// must never come back in the next one. The app itself passes `PhoneBagStorage`.
+struct TransientBagStorage: BagStorage {
+    func load() -> [BagLine] { [] }
+    func save(_ lines: [BagLine]) {}
+}
+
 /// The bag kept in this app's own storage, under a key that carries the saved shape's version so a
 /// change to what a line holds cannot be read as a bag written by an older build.
 struct PhoneBagStorage: BagStorage {

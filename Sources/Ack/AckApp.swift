@@ -19,7 +19,15 @@ struct AckApp: App {
             client = FixtureStorefrontClient()
         }
         self.client = client
-        _shop = State(initialValue: ShopStore(client: client, isSampleCatalogue: configuration == nil))
+        // The bag lives on this phone, so the app is where that is chosen: a store built anywhere
+        // else keeps its bag in memory.
+        _shop = State(
+            initialValue: ShopStore(
+                client: client,
+                isSampleCatalogue: configuration == nil,
+                bagStorage: PhoneBagStorage()
+            )
+        )
         _wishlist = State(initialValue: WishlistStore())
     }
 
