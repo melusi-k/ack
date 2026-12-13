@@ -108,6 +108,8 @@ jobs:
           # The bag a shopper leaves behind, with one line whose product the shop no longer has.
           shoot "bag-seeded" 40 -captureBag -captureBagMissing
           shoot "bag-refreshed" 25 -captureTab bag
+          # The end of the same bag, scrolled clear of the checkout bar, so the dead line's price shows.
+          shoot "bag-end" 25 -captureTab bag -captureBagEnd
 
           xcrun simctl ui "$SIM" appearance dark
           shoot "bag-refreshed-dark" 25 -captureTab bag
