@@ -110,10 +110,12 @@ jobs:
           shoot "bag-seeded" 40 -captureBag -captureBagMissing
           shoot "bag-refreshed" 25 -captureTab bag
           # The end of the same bag, scrolled clear of the checkout bar, so the dead line's price shows.
-          # A short bag for the end-of-bag shot: one line the shop no longer has, so the row and its
-          # price sit on screen with the checkout bar they have to clear.
-          shoot "bag-end-seeded" 40 -captureBag -captureBagMissing -captureBagEnd
-          shoot "bag-end" 25 -captureTab bag -captureBagEnd
+          # bag-end-one-line is a SEEDED ONE-LINE BAG, not the normal bag: the single line is a
+          # product the shop no longer has, so the row, its price and the checkout bar are all on
+          # screen together and the shot can show the dead line keeping its price. The scroll case
+          # is proven by BagEndUITests in iOS CI, not by this shot.
+          shoot "bag-end-one-line-seeded" 40 -captureBag -captureBagMissing -captureBagEnd
+          shoot "bag-end-one-line" 25 -captureTab bag -captureBagEnd
 
           xcrun simctl ui "$SIM" appearance dark
           shoot "bag-refreshed-dark" 25 -captureTab bag
