@@ -47,6 +47,10 @@ final class ShopStore {
     let isSampleCatalogue: Bool
 
     #if DEBUG
+    /// What the bag was doing when this launch started, for the capture line: a bag that came back
+    /// from this phone rather than one filled in this launch. Debug builds only.
+    private(set) var bagRestoreNote: String = ""
+
     /// What the last catalogue load asked for and what came back. Debug builds only: the capture
     /// workflow photographs it, so a screenshot of an empty grid says why it is empty.
     var lastCatalogueNote: String = ""
@@ -135,16 +139,37 @@ final class ShopStore {
     #endif
     private var searchCursor: String?
 
+    /// Where the bag is kept between launches.
+    private let bagStorage: BagStorage
+
     init(
         client: StorefrontClient? = nil,
         products: [Product] = Product.fixtureCatalogue,
         collections: [StorefrontCollection] = StorefrontCollection.builtIn,
-        isSampleCatalogue: Bool = false
+        isSampleCatalogue: Bool = false,
+        bagStorage: BagStorage = PhoneBagStorage()
     ) {
         self.client = client
         self.products = products
         self.collections = collections
         self.isSampleCatalogue = isSampleCatalogue
+        self.bagStorage = bagStorage
+        // The bag a shopper left here last time comes back with them. Nothing is added or removed on
+        // the way in: a saved line is theirs until they change it.
+        let restored = bagStorage.load()
+        self.bag = restored
+        #if DEBUG
+        if restored.isEmpty == false {
+            let lines = restored.count == 1 ? "1 line" : "\(restored.count) lines"
+            bagRestoreNote = "loaded \(lines) from this phone at launch, nothing added in this launch"
+        }
+        #endif
+    }
+
+    /// Writes the bag to this phone. Called after every change, so what is on screen is what comes
+    /// back next launch.
+    private func saveBag() {
+        bagStorage.save(bag)
     }
 
     /// What the catalogue screen calls itself: the shop when one is open, the department when one is
@@ -208,6 +233,7 @@ final class ShopStore {
             // no filters, so the same filter is checked here as well: it costs nothing when the store
             // has already answered it and keeps the grid honest when it has not.
             products = page.products.filter { catalogueFilter.matches($0) }
+            reconcileBag(with: page.products)
             #if DEBUG
             if catalogueFilter.isClear { catalogueUnfilteredCount = page.products.count }
             #endif
@@ -568,6 +594,34 @@ final class ShopStore {
 
     func replaceCatalogue(_ products: [Product]) {
         self.products = products
+        reconcileBag(with: products)
+    }
+
+    /// Brings saved bag lines up to what the store says now for the products a page just returned:
+    /// price, sizes, stock and the variant id the checkout needs. The quantity and the size are the
+    /// shopper's and are left alone. A line for a product this page did not carry is left as it was
+    /// until a page that does carry it comes along, rather than being dropped on a guess.
+    private func reconcileBag(with loaded: [Product]) {
+        guard bag.isEmpty == false else { return }
+        var changed = false
+        for index in bag.indices {
+            let line = bag[index]
+            guard let fresh = loaded.first(where: { $0.id == line.product.id }) else { continue }
+            let limit = stockLimit(of: fresh, size: line.size)
+            let variant = variantID(of: fresh, size: line.size)
+            guard line.product != fresh || line.stockLimit != limit || line.variantID != variant else {
+                continue
+            }
+            bag[index] = BagLine(
+                product: fresh,
+                size: line.size,
+                quantity: line.quantity,
+                stockLimit: limit,
+                variantID: variant
+            )
+            changed = true
+        }
+        if changed { saveBag() }
     }
 
     func add(_ product: Product, size: String) {
@@ -577,6 +631,7 @@ final class ShopStore {
             if let limit, next > limit {
                 bag[index].stockLimit = limit
                 bagNotice = .quantityCapped(title: product.title, size: size, limit: limit)
+                saveBag()
                 return
             }
             bag[index].quantity = next
@@ -598,6 +653,12 @@ final class ShopStore {
             )
             bagNotice = nil
         }
+        #if DEBUG
+        // Something was added in this launch, so the capture line about a restored bag is no longer
+        // the whole truth about what is on screen.
+        bagRestoreNote = ""
+        #endif
+        saveBag()
     }
 
     func setQuantity(_ quantity: Int, for lineID: BagLine.ID) {
@@ -605,21 +666,25 @@ final class ShopStore {
         if quantity <= 0 {
             bag.remove(at: index)
             bagNotice = nil
+            saveBag()
             return
         }
         let line = bag[index]
         if let limit = line.quantityLimit, quantity > limit {
             bag[index].quantity = limit
             bagNotice = .quantityCapped(title: line.product.title, size: line.size, limit: limit)
+            saveBag()
             return
         }
         bag[index].quantity = quantity
         bagNotice = nil
+        saveBag()
     }
 
     func remove(lineIDs: Set<BagLine.ID>) {
         bag.removeAll { lineIDs.contains($0.id) }
         bagNotice = nil
+        saveBag()
     }
 
     func quantity(of product: Product, size: String) -> Int {
@@ -638,6 +703,7 @@ final class ShopStore {
         completedCheckouts.insert(id)
         bag.removeAll()
         bagNotice = nil
+        saveBag()
         return true
     }
 
@@ -664,6 +730,8 @@ final class ShopStore {
                 stockLimit: product.variants.first { $0.size == size }?.quantityAvailable
             )
         )
+        bagRestoreNote = ""
+        saveBag()
     }
     #endif
 
