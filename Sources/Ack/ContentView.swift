@@ -97,7 +97,6 @@ struct ContentView: View {
             }
         }
         .environment(navigation)
-        .environment(routing)
         .onAppear { routing.connect { selectedTab = $0 } }
         .sheet(isPresented: Bindable(navigation).isDrawerPresented) {
             ShopDrawer(navigation: navigation)
@@ -123,6 +122,7 @@ struct ContentView: View {
         #endif
         // Last in the chain, so the capture covers above inherit it as well.
         .environment(reselection)
+        .environment(routing)
     }
 
     /// The home screen's blocks. The capture that ships with the app answers today; swapping in
