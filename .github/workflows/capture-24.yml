@@ -10,6 +10,7 @@ on:
   push:
     branches:
       - m/24-bag-refresh
+      - m/25-bag-end
   workflow_dispatch:
     inputs:
       note:
@@ -89,7 +90,7 @@ jobs:
           echo "Appearance keys in the built Info.plist: $(/usr/libexec/PlistBuddy -c 'Print :UIUserInterfaceStyle' "$APP/Info.plist" 2>/dev/null || echo none)"
           xcrun simctl install "$SIM" "$APP"
 
-          NAME="bagrefresh24-build${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"
+          NAME="bagend25-build${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"
           mkdir -p shots
 
           shoot() {
