@@ -212,7 +212,12 @@ struct ContentView: View {
             return
         }
 
+        // A capture of the end of the bag wants a short bag: one line the shop no longer has, so the
+        // row and its price sit on screen with the checkout bar they have to clear.
+        let shortBag = ProcessInfo.processInfo.arguments.contains("-captureBagEnd")
+
         if
+            shortBag == false,
             let capped = storeProducts.first(where: { product in
                 product.variants.contains { variant in
                     guard let count = variant.quantityAvailable else { return false }
@@ -231,6 +236,7 @@ struct ContentView: View {
         // capture needs a bag the store will accept, so the sold-out line is left out when the
         // sheet is what is being captured.
         if
+            shortBag == false,
             ProcessInfo.processInfo.arguments.contains("-captureCheckout") == false,
             let soldOut = storeProducts.first(where: {
                 $0.sizes.isEmpty == false && $0.availableSizes.count < $0.sizes.count
