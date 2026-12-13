@@ -43,6 +43,8 @@ struct ContentView: View {
     @State private var selectedTab: ShopTab = .shop
     /// Taps on the tab that is already showing, so its list can scroll back to the top.
     @State private var reselection = TabReselection()
+    /// The way a screen inside a tab asks for another tab, such as the product page offering the bag.
+    @State private var routing = TabRouting()
 
     #if DEBUG
     @State private var isCapturingBag = false
@@ -95,6 +97,8 @@ struct ContentView: View {
             }
         }
         .environment(navigation)
+        .environment(routing)
+        .onAppear { routing.connect { selectedTab = $0 } }
         .sheet(isPresented: Bindable(navigation).isDrawerPresented) {
             ShopDrawer(navigation: navigation)
         }
@@ -108,6 +112,7 @@ struct ContentView: View {
             BagView()
         }
         .task { await openTabForCapture() }
+        .task { openProductForUITest() }
         .task { await runSubsetCheckForCapture() }
         .task { await seedBagForCapture() }
         .task { await seedBagForUITest() }
@@ -287,6 +292,19 @@ struct ContentView: View {
         }
 
         isCapturingBag = true
+    }
+
+    /// A hook for the UI test that walks the add-to-bag flow inside the app's own tabs: launched with
+    /// `-uiTestShopProduct`, the Shop tab opens a product from the sample catalogue, so the way to the
+    /// bag the page offers is the real tab selection rather than a screen drawn on its own. Debug
+    /// builds only, and with the argument absent nothing moves.
+    private func openProductForUITest() {
+        #if DEBUG
+        guard ProcessInfo.processInfo.arguments.contains("-uiTestShopProduct") else { return }
+        guard let product = shop.products.first ?? Product.fixtureCatalogue.first else { return }
+        selectedTab = .shop
+        navigation.path.append(ShopRoute.product(product))
+        #endif
     }
 
     /// A hook for capturing a tab that has no argument of its own: launched with
