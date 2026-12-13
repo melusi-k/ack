@@ -105,6 +105,7 @@ struct ContentView: View {
         .task { await openTabForCapture() }
         .task { await runSubsetCheckForCapture() }
         .task { await seedBagForCapture() }
+        .task { await seedBagForUITest() }
         .task { await seedSearchTextForCapture() }
         .task { await openDrawerForCapture() }
         .task { await seedSavedForCapture() }
@@ -128,6 +129,57 @@ struct ContentView: View {
     /// A hook for capturing a screen on CI: launched with `-captureProduct <handle>`, the app opens
     /// that product's page as soon as the catalogue holds it. Debug builds only, and with the
     /// argument absent nothing changes.
+    /// A hook for the bag's UI test: launched with `-uiTestBag`, the app fills the bag with fixed
+    /// lines, the last of them a product the shop no longer has, and opens the bag. Nothing here
+    /// asks the store, so the bag the test asserts on is the bag that exists when the window
+    /// appears and the test needs no waiting. Debug builds only.
+    private func seedBagForUITest() async {
+        guard ProcessInfo.processInfo.arguments.contains("-uiTestBag") else { return }
+
+        shop.emptyBagForCapture()
+        for index in 0..<4 {
+            let size = ["S", "M", "L", "XL"][index]
+            let product = Product(
+                id: "gid://shopify/Product/9000000000000\(index)",
+                handle: "ui-test-line-\(index)",
+                title: "UI Test Line \(index + 1)",
+                collection: .kids,
+                price: 199.99,
+                sizes: [size],
+                variants: [
+                    ProductVariant(
+                        id: "gid://shopify/ProductVariant/9000000000000\(index)",
+                        size: size,
+                        isAvailable: true,
+                        quantityAvailable: 5
+                    )
+                ]
+            )
+            shop.seedBagLineForCapture(product: product, size: size, quantity: 1)
+        }
+
+        let gone = Product(
+            id: "gid://shopify/Product/99999999999999",
+            handle: "fleece-hoodie-navy",
+            title: "Fleece Hoodie Navy",
+            collection: .kids,
+            price: 249.99,
+            sizes: ["M"],
+            variants: [
+                ProductVariant(
+                    id: "gid://shopify/ProductVariant/99999999999998",
+                    size: "M",
+                    isAvailable: true,
+                    quantityAvailable: 4
+                )
+            ]
+        )
+        shop.seedBagLineForCapture(product: gone, size: "M", quantity: 1)
+        shop.markMissingForCapture(gone.id)
+
+        isCapturingBag = true
+    }
+
     /// A hook for capturing the bag on CI: launched with `-captureBag`, the app fills the bag with
     /// one line capped by the stock the store reports and one line whose size has sold out, then
     /// opens the bag. Debug builds only, and with the argument absent nothing happens.

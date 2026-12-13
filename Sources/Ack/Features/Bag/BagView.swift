@@ -78,6 +78,18 @@ struct BagView: View {
                     .onChange(of: reselection.count(for: .bag)) { _, _ in
                         withAnimation { proxy.scrollTo(TabTop.marker, anchor: .top) }
                     }
+                    #if DEBUG
+                    // A hook for capturing the end of a long bag on CI: launched with
+                    // `-captureBagEnd`, the list scrolls to its last line, so the shot shows the end
+                    // of the bag clear of the checkout bar. Debug builds only.
+                    .onAppear {
+                        guard
+                            ProcessInfo.processInfo.arguments.contains("-captureBagEnd"),
+                            let last = shop.bag.last?.id
+                        else { return }
+                        proxy.scrollTo(last, anchor: .bottom)
+                    }
+                    #endif
                     }
                 }
             }
