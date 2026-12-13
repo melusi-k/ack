@@ -39,6 +39,16 @@ struct BagView: View {
                                 Text(notice.message)
                                     .foregroundStyle(.secondary)
                             }
+                            #if DEBUG
+                            // The capture workflow photographs this line, so a shot of a full bag
+                            // says whether it came back from this phone or was filled in this launch.
+                            if shop.bagRestoreNote.isEmpty == false {
+                                Text("Capture note: \(shop.bagRestoreNote)")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityIdentifier("bag-restore-note")
+                            }
+                            #endif
                         }
                     }
                     .safeAreaInset(edge: .bottom) {

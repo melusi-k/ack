@@ -1,7 +1,9 @@
 import Foundation
 
 /// One product in one size in the bag.
-struct BagLine: Identifiable, Hashable, Sendable {
+/// `Codable` because the bag is kept on this phone between launches: a shopper who added something
+/// and closed the app should find it there when they come back.
+struct BagLine: Identifiable, Hashable, Sendable, Codable {
     let product: Product
     let size: String
     var quantity: Int
