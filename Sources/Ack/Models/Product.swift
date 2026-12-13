@@ -58,7 +58,13 @@ struct Product: Identifiable, Hashable, Sendable, Codable {
     let sizes: [String]
     let isAvailable: Bool
     let descriptionText: String
+    /// The description as the store wrote it, breaks and all. Nil when the store sent only the flat
+    /// field, which is what the sample catalogue does.
+    let descriptionHTML: String?
     let imageURL: URL?
+    /// Every photo the store has for this product, in the store's order. Nil or empty when the store
+    /// sent only the featured image, which is what the sample catalogue does.
+    let imageURLs: [URL]?
     let variants: [ProductVariant]
 
     init(
@@ -72,7 +78,9 @@ struct Product: Identifiable, Hashable, Sendable, Codable {
         sizes: [String] = [],
         isAvailable: Bool = true,
         descriptionText: String = "",
+        descriptionHTML: String? = nil,
         imageURL: URL? = nil,
+        imageURLs: [URL]? = nil,
         variants: [ProductVariant] = []
     ) {
         self.id = id
@@ -85,8 +93,23 @@ struct Product: Identifiable, Hashable, Sendable, Codable {
         self.sizes = sizes
         self.isAvailable = isAvailable
         self.descriptionText = descriptionText
-        self.imageURL = imageURL
+        self.descriptionHTML = descriptionHTML
+        self.imageURL = imageURL ?? imageURLs?.first
+        self.imageURLs = imageURLs
         self.variants = variants
+    }
+
+    /// The photos to page through: the store's full list when it sent one, and the featured image on
+    /// its own when it did not.
+    var photoURLs: [URL] {
+        let listed = imageURLs ?? []
+        if listed.isEmpty == false { return listed }
+        return [imageURL].compactMap { $0 }
+    }
+
+    /// The description at the store's own breaks, ready to draw block by block.
+    var descriptionBlocks: [ProductDescriptionBlock] {
+        ProductDescription.blocks(html: descriptionHTML, text: descriptionText)
     }
 
     /// True when the product cannot be added to the bag without a size.

@@ -11,8 +11,10 @@ enum StorefrontQueries {
       handle
       title
       description
+      descriptionHtml
       availableForSale
       featuredImage { url }
+      images(first: 8) { nodes { url } }
       priceRange { minVariantPrice { amount currencyCode } }
       collections(first: 10) { nodes { handle } }
       options { name values }
@@ -193,6 +195,14 @@ struct ProductPageResponse: Decodable {
             let values: [String]
         }
 
+        struct Images: Decodable {
+            struct Item: Decodable {
+                let url: String
+            }
+
+            let nodes: [Item]
+        }
+
         struct Collections: Decodable {
             struct Item: Decodable {
                 let handle: String
@@ -221,8 +231,10 @@ struct ProductPageResponse: Decodable {
         let handle: String
         let title: String
         let description: String?
+        let descriptionHtml: String?
         let availableForSale: Bool
         let featuredImage: Image?
+        let images: Images?
         let collections: Collections?
         let priceRange: PriceRange
         let options: [Option]
@@ -282,7 +294,9 @@ extension Product {
             sizes: sizes,
             isAvailable: node.availableForSale,
             descriptionText: node.description ?? "",
+            descriptionHTML: node.descriptionHtml,
             imageURL: node.featuredImage.flatMap { URL(string: $0.url) },
+            imageURLs: node.images?.nodes.compactMap { URL(string: $0.url) },
             variants: variants
         )
     }
