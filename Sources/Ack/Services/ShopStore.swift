@@ -630,6 +630,11 @@ final class ShopStore {
     /// what a shopper put there is theirs to remove, and something disappearing on its own is a worse
     /// surprise than something that says it is gone.
     func refreshBag() async {
+
+        #if DEBUG
+        // A layout test seeds its own bag and must not have the shop rewrite it while it runs.
+        if ProcessInfo.processInfo.arguments.contains("-uiTestBag") { return }
+        #endif
         guard let client, bag.isEmpty == false else { return }
         let ids = Array(Set(bag.map(\.product.id)))
         do {
@@ -819,6 +824,21 @@ final class ShopStore {
         )
         bagRestoreNote = ""
         saveBag()
+    }
+
+    /// A hook for the bag's UI test: empties the bag so a test on a reused simulator starts from a
+    /// known bag, not one an earlier launch left behind. Debug builds only.
+    func emptyBagForCapture() {
+        bag.removeAll()
+        missingBagProductIDs = []
+        bagRestoreNote = ""
+        saveBag()
+    }
+
+    /// A hook for the bag's UI test: marks a line's product as one the shop no longer has, without
+    /// asking the shop, so a layout test does not depend on the store answering. Debug builds only.
+    func markMissingForCapture(_ productID: String) {
+        missingBagProductIDs.insert(productID)
     }
     #endif
 

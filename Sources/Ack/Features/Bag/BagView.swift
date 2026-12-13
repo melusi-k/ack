@@ -31,6 +31,7 @@ struct BagView: View {
                         Section {
                             ForEach(shop.bag) { line in
                                 BagLineRow(line: line)
+                                    .id(line.id)
                             }
                             .onDelete(perform: delete)
                         } header: {
@@ -78,6 +79,20 @@ struct BagView: View {
                     .onChange(of: reselection.count(for: .bag)) { _, _ in
                         withAnimation { proxy.scrollTo(TabTop.marker, anchor: .top) }
                     }
+                    #if DEBUG
+                    // A hook for capturing the end of a long bag on CI: launched with
+                    // `-captureBagEnd`, the list scrolls to its last line, so the shot shows the end
+                    // of the bag clear of the checkout bar. The list has to have laid out before it
+                    // can scroll, and the capture waits far longer than this. Debug builds only.
+                    .task {
+                        guard
+                            ProcessInfo.processInfo.arguments.contains("-captureBagEnd"),
+                            let last = shop.bag.last?.id
+                        else { return }
+                        try? await Task.sleep(for: .seconds(2))
+                        proxy.scrollTo(last, anchor: .bottom)
+                    }
+                    #endif
                     }
                 }
             }
