@@ -59,9 +59,18 @@ protocol StorefrontClient: Sendable {
     /// Products matching a shopper's search. The words may be empty: a filter on its own is a search,
     /// and the store answers it with everything the filter allows.
     func searchProducts(text: String, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage
+    /// The products behind a set of ids, in one call. An id the shop no longer has is simply absent
+    /// from the answer, so a caller can tell "gone" from "could not ask".
+    func products(ids: [String]) async throws -> [Product]
 }
 
 extension StorefrontClient {
+    /// A store that cannot answer by id says so, rather than answering with nothing. Nothing would
+    /// read as "the shop no longer has any of these", which is the one wrong answer here.
+    func products(ids: [String]) async throws -> [Product] {
+        throw StorefrontError.notConfigured
+    }
+
     /// Products in one of the collections the app models.
     func products(in collection: ProductCollection, filter: ProductFilter = ProductFilter(), first: Int = 24, after: String? = nil) async throws -> ProductPage {
         try await products(inCollection: collection.rawValue, filter: filter, first: first, after: after)
@@ -160,6 +169,30 @@ struct ShopifyStorefrontClient: StorefrontClient {
             )
         }
         return try Self.decodeProductPage(data, queriedHandle: filter.collectionHandle)
+    }
+
+    /// The bag's lines, asked for by id. One call for the whole bag, because a shopper who left three
+    /// lines overnight should not wait for three round trips to find out what they cost now.
+    func products(ids: [String]) async throws -> [Product] {
+        guard ids.isEmpty == false else { return [] }
+        let data = try await send(
+            StorefrontQueries.productsByID,
+            variables: ProductsByIDVariables(ids: ids)
+        )
+        return try Self.decodeProductsByID(data)
+    }
+
+    /// Decodes a products-by-id body. A null entry is a product the shop no longer has, which is an
+    /// answer rather than a failure; a body that cannot be read at all is a decoding error.
+    static func decodeProductsByID(_ data: Data) throws -> [Product] {
+        do {
+            let response = try JSONDecoder().decode(ProductsByIDResponse.self, from: data)
+            return response.data.nodes.compactMap { node in
+                node.flatMap { Product(storefront: $0, collectionHandle: nil) }
+            }
+        } catch {
+            throw StorefrontError.decoding
+        }
     }
 
     private func send<Variables: Encodable>(_ query: String, variables: Variables) async throws -> Data {
@@ -285,6 +318,10 @@ private struct CollectionProductsVariables: Encodable {
 private struct ProductsVariables: Encodable {
     let first: Int
     let after: String?
+}
+
+private struct ProductsByIDVariables: Encodable {
+    let ids: [String]
 }
 
 /// The variables of a search. `query` is nil rather than empty when nothing narrows the search, which

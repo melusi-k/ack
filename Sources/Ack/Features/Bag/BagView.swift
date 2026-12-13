@@ -7,6 +7,8 @@ struct BagView: View {
     @Environment(TabReselection.self) private var reselection
 
     @State private var isPresentingCheckout = false
+    /// Measured height of the checkout bar, so the list can end above it.
+    @State private var checkoutBarHeight: CGFloat = 0
     @State private var checkoutFailure: String?
     /// Set once the store's checkout reports completion, and only when the bag clear actually
     /// happened, so a repeated completion cannot show the confirmation twice.
@@ -32,27 +34,46 @@ struct BagView: View {
                             }
                             .onDelete(perform: delete)
                         } header: {
-                            Text(lineCountLabel)
-                                .id(TabTop.marker)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(lineCountLabel)
+                                    .id(TabTop.marker)
+                                #if DEBUG
+                                // The capture workflow photographs these lines. They sit above the
+                                // lines, not in the footer, so a long bag cannot push them off screen.
+                                if shop.bagRestoreNote.isEmpty == false {
+                                    Text("Capture note: \(shop.bagRestoreNote)")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                        .textCase(nil)
+                                        .accessibilityIdentifier("bag-restore-note")
+                                }
+                                if shop.bagRefreshSummary.isEmpty == false {
+                                    Text("Capture note: \(shop.bagRefreshSummary)")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                        .textCase(nil)
+                                        .accessibilityIdentifier("bag-refresh-note")
+                                }
+                                #endif
+                            }
                         } footer: {
                             if let notice = shop.bagNotice {
                                 Text(notice.message)
                                     .foregroundStyle(.secondary)
                             }
-                            #if DEBUG
-                            // The capture workflow photographs this line, so a shot of a full bag
-                            // says whether it came back from this phone or was filled in this launch.
-                            if shop.bagRestoreNote.isEmpty == false {
-                                Text("Capture note: \(shop.bagRestoreNote)")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityIdentifier("bag-restore-note")
-                            }
-                            #endif
                         }
                     }
-                    .safeAreaInset(edge: .bottom) {
+                    // The bar floats over the list, and the list's scroll content is inset by
+                    // exactly the bar's measured height, so the last line can always be scrolled
+                    // clear of it instead of resting underneath.
+                    .contentMargins(.bottom, BagLayout.bottomContentInset(barHeight: checkoutBarHeight), for: .scrollContent)
+                    .overlay(alignment: .bottom) {
                         checkoutBar
+                            .onGeometryChange(for: CGFloat.self) { proxy in
+                                proxy.size.height
+                            } action: { height in
+                                checkoutBarHeight = height
+                            }
                     }
                     .onChange(of: reselection.count(for: .bag)) { _, _ in
                         withAnimation { proxy.scrollTo(TabTop.marker, anchor: .top) }
@@ -153,8 +174,28 @@ struct BagView: View {
                 Text(Money.zar(shop.bagTotal))
                     .font(.headline)
             }
+            if shop.bagTotalNotCounted > 0 {
+                // The total is what can be bought, so it says what it leaves out and why.
+                Text("The total does not include \(Money.zar(shop.bagTotalNotCounted)) for the \(unavailableCountWord) that cannot be bought.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .accessibilityIdentifier("bag-total-exclusion")
+            }
+            if shop.missingBagProductIDs.isEmpty == false {
+                Text(missingMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
             if shop.outOfStockLines.isEmpty == false {
                 Text(outOfStockMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            if let note = shop.bagRefreshNote {
+                Text(note)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -175,6 +216,19 @@ struct BagView: View {
         .padding()
         .background(BrandTokens.ColorRole.surface)
         .overlay(alignment: .top) { Divider() }
+    }
+
+    /// "line" or "lines", for the sentence under the total.
+    private var unavailableCountWord: String {
+        let count = shop.unavailableLines.count
+        return count == 1 ? "line" : "lines"
+    }
+
+    /// Why a bag with a line the shop no longer has cannot be handed on, in the shopper's words.
+    private var missingMessage: String {
+        let count = shop.missingBagProductIDs.count
+        let which = count == 1 ? "One line is" : "\(count) lines are"
+        return "\(which) no longer in the shop, so the bag cannot be handed to a checkout until \(count == 1 ? "it is" : "they are") removed."
     }
 
     private var outOfStockMessage: String {
@@ -203,7 +257,13 @@ private struct BagLineRow: View {
                     Text(line.size)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    if line.isOutOfStock {
+                    if shop.isMissingFromShop(line) {
+                        // The shop no longer has this product at all. Saying so is the difference
+                        // between a bag that looks broken and one that explains itself.
+                        Label("No longer in the shop", systemImage: "xmark.circle.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    } else if line.isOutOfStock {
                         // Words rather than colour: the brand accent is green, which would read as
                         // good news on a line that cannot be bought.
                         Label("Out of stock", systemImage: "exclamationmark.circle.fill")
@@ -228,6 +288,7 @@ private struct BagLineRow: View {
                 in: 0...quantityCeiling
             )
             .labelsHidden()
+            .disabled(shop.isMissingFromShop(line))
             .accessibilityLabel("Quantity for \(line.product.title), size \(line.size)")
         }
     }

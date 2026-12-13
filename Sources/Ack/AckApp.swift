@@ -37,7 +37,12 @@ struct AckApp: App {
                 .environment(shop)
                 .environment(wishlist)
                 .tint(AckTheme.accent)
-                .task { await shop.loadCatalogue() }
+                .task {
+                    await shop.loadCatalogue()
+                    // What the bag's lines are worth now, once, at launch: a line left overnight
+                    // should not show yesterday's price until the shopper opens the product again.
+                    await shop.refreshBag()
+                }
         }
     }
 }

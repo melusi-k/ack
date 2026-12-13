@@ -26,6 +26,20 @@ enum StorefrontQueries {
       }
     """
 
+    /// Products by id, for a bag whose lines were saved in an earlier launch: one call answers the
+    /// whole bag. The store answers one entry per id in the order asked, and an id it no longer has
+    /// comes back as null rather than failing the call, which is how the bag can say what happened to
+    /// a line instead of losing it.
+    static let productsByID = """
+    query ProductsByID($ids: [ID!]!) {
+      nodes(ids: $ids) {
+        ... on Product {
+          \(productFields)
+        }
+      }
+    }
+    """
+
     static let collections = """
     query Collections($first: Int!) {
       collections(first: $first) {
@@ -294,4 +308,14 @@ extension ProductCollection {
             self = .other
         }
     }
+}
+
+/// The shape of a products-by-id answer. `nodes` holds one entry per id asked for, null where the
+/// shop has nothing for that id.
+struct ProductsByIDResponse: Decodable {
+    struct Payload: Decodable {
+        let nodes: [ProductPageResponse.Node?]
+    }
+
+    let data: Payload
 }
