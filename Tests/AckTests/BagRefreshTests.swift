@@ -101,7 +101,7 @@ struct BagRefreshTests {
         let storage = MemoryBagStorage(lines: [
             BagLine(product: product(price: 99.99, quantity: 9), size: "5-6 YRS", quantity: 2, stockLimit: 9)
         ])
-        let store = ShopStore(products: [], client: ByIDClient(known: [product(price: 149.99, quantity: 3)]), bagStorage: storage)
+        let store = ShopStore(client: ByIDClient(known: [product(price: 149.99, quantity: 3)]), products: [], bagStorage: storage)
 
         await store.refreshBag()
 
@@ -116,7 +116,7 @@ struct BagRefreshTests {
     /// One call for the whole bag, not one per line.
     @Test func theWholeBagIsAskedForInOneCall() async {
         let client = ByIDClient(known: [product(id: "gid://shopify/Product/7"), product(id: "gid://shopify/Product/8")])
-        let store = ShopStore(products: [], client: client, bagStorage: MemoryBagStorage(lines: [
+        let store = ShopStore(client: client, products: [], bagStorage: MemoryBagStorage(lines: [
             BagLine(product: product(id: "gid://shopify/Product/7"), size: "5-6 YRS", quantity: 1),
             BagLine(product: product(id: "gid://shopify/Product/8"), size: "5-6 YRS", quantity: 1)
         ]))
@@ -133,7 +133,7 @@ struct BagRefreshTests {
         let storage = MemoryBagStorage(lines: [
             BagLine(product: product(id: "gid://shopify/Product/999"), size: "5-6 YRS", quantity: 1)
         ])
-        let store = ShopStore(products: [], client: ByIDClient(known: []), bagStorage: storage)
+        let store = ShopStore(client: ByIDClient(known: []), products: [], bagStorage: storage)
 
         await store.refreshBag()
 
@@ -150,8 +150,8 @@ struct BagRefreshTests {
             BagLine(product: product(price: 99.99), size: "5-6 YRS", quantity: 1, stockLimit: 5)
         ])
         let store = ShopStore(
-            products: [],
             client: ByIDClient(known: [], failure: .transport),
+            products: [],
             bagStorage: storage
         )
 
@@ -165,7 +165,7 @@ struct BagRefreshTests {
     /// A bag with nothing in it does not ask the shop anything.
     @Test func anEmptyBagAsksNothing() async {
         let client = ByIDClient(known: [])
-        let store = ShopStore(products: [], client: client, bagStorage: MemoryBagStorage())
+        let store = ShopStore(client: client, products: [], bagStorage: MemoryBagStorage())
 
         await store.refreshBag()
 
