@@ -10,6 +10,9 @@ struct ProductDetailView: View {
     let product: Product
 
     @Environment(ShopStore.self) private var shop
+    /// The way to the bag, when the app has offered one. Optional so a preview or a test that draws
+    /// the page on its own still draws it.
+    @Environment(TabRouting.self) private var routing: TabRouting?
     /// The product as the shop describes it now. It starts as the copy the list handed over, and the
     /// page asks the shop again when it opens, because a list can be minutes or days old.
     @State private var shown: Product
@@ -41,6 +44,7 @@ struct ProductDetailView: View {
                 .task { selectSizeForCapture() }
                 .task { turnToSecondPhotoForCapture() }
                 .task { await refreshFromShop() }
+                .task { addToBagForCapture() }
         }
     }
 
@@ -171,6 +175,19 @@ struct ProductDetailView: View {
         } else if fresh.price != previousPrice {
             refreshNote = "The price is now \(Money.zar(fresh.price))."
         }
+    }
+
+    /// A hook for capturing the bar after an add on CI: launched with `-captureAddToBag`, the page
+    /// adds the size it chose once it has drawn, because a capture cannot tap. Debug builds only.
+    private func addToBagForCapture() {
+        #if DEBUG
+        guard ProcessInfo.processInfo.arguments.contains("-captureAddToBag") else { return }
+        guard selection.canAddToBag else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1))
+            addToBag()
+        }
+        #endif
     }
 
     /// A hook for capturing a later photo on CI: launched with `-captureSecondPhoto`, the gallery
@@ -351,6 +368,18 @@ struct ProductDetailView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+
+            // What was added is in the bag, so the way there is offered rather than left to the
+            // shopper to find: the bag is a tab, and nothing on this page says which one.
+            if addedToBag, routing != nil {
+                Button("View bag") {
+                    routing?.show(.bag)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("view-bag")
+            }
         }
         .padding(.horizontal)
         .padding(.top, 10)
@@ -371,6 +400,14 @@ struct ProductDetailView: View {
         }
         if selection.requiresSize, selection.selectedSize == nil {
             return "Choose a size to add this product to the bag."
+        }
+        if addedToBag {
+            let items = shop.bagCount
+            let count = items == 1 ? "1 item" : "\(items) items"
+            if let size = selection.selectedSize {
+                return "Size \(size) is in your bag. Your bag has \(count)."
+            }
+            return "This product is in your bag. Your bag has \(count)."
         }
         if let size = selection.selectedSize {
             return "Adding size \(size)."
