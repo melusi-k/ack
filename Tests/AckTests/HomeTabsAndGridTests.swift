@@ -9,7 +9,7 @@ struct HomeTabsAndGridTests {
     // MARK: - The pill row
 
     @Test func onlyTheTabsThatLeadSomewhereShip() {
-        #expect(HomeTab.allCases.map(\.title) == ["Home", "Flash Sale", "Shop Edit"])
+        #expect(HomeTab.allCases.map(\.title) == ["Home", "Flash Sale", "New Arrivals", "Shop Edit"])
     }
 
     @Test func exactlyOnePillIsTheSelectedOne() {

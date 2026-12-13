@@ -55,7 +55,12 @@ struct ContentView: View {
         TabView(selection: $selectedTab) {
             Tab("Shop", systemImage: "square.grid.2x2.fill", value: ShopTab.shop) {
                 NavigationStack(path: Bindable(navigation).path) {
-                    HomeFeedView(source: Self.homeContent, client: client, openSearch: { selectedTab = .search })
+                    HomeFeedView(
+                        source: Self.homeContent,
+                        client: client,
+                        openSearch: { selectedTab = .search },
+                        notice: Self.homeNotice
+                    )
                         .navigationDestination(for: ShopRoute.self) { route in
                             switch route {
                             case .catalogue(let handle):
@@ -117,6 +122,13 @@ struct ContentView: View {
 
     /// The home screen's blocks. The capture that ships with the app answers today; swapping in
     /// `MetaobjectHomeContentSource` is the one-line change when the shop publishes the definition.
+    /// The notice the home screen floats, in the shopper's own words. The words are given, not
+    /// written here, and the tap opens the store's own new arrivals collection.
+    private static let homeNotice = HomeNotice(
+        message: "New season styles are in",
+        collectionHandle: HomeTab.newArrivals.collectionHandle ?? "new-arrivals"
+    )
+
     private static let homeContent: any HomeContentSource = { () -> any HomeContentSource in
         do {
             return try CapturedHomeContentSource.bundled()
