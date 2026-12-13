@@ -159,6 +159,14 @@ struct BagView: View {
                 Text(Money.zar(shop.bagTotal))
                     .font(.headline)
             }
+            if shop.bagTotalNotCounted > 0 {
+                // The total is what can be bought, so it says what it leaves out and why.
+                Text("The total does not include \(Money.zar(shop.bagTotalNotCounted)) for the \(unavailableCountWord) that cannot be bought.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .accessibilityIdentifier("bag-total-exclusion")
+            }
             if shop.missingBagProductIDs.isEmpty == false {
                 Text(missingMessage)
                     .font(.footnote)
@@ -193,6 +201,12 @@ struct BagView: View {
         .padding()
         .background(BrandTokens.ColorRole.surface)
         .overlay(alignment: .top) { Divider() }
+    }
+
+    /// "line" or "lines", for the sentence under the total.
+    private var unavailableCountWord: String {
+        let count = shop.unavailableLines.count
+        return count == 1 ? "line" : "lines"
     }
 
     /// Why a bag with a line the shop no longer has cannot be handed on, in the shopper's words.

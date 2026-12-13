@@ -162,6 +162,64 @@ struct BagRefreshTests {
         #expect(store.bagRefreshNote != nil)
     }
 
+    /// The capture's own line: the bag says what it asked the shop and what came back, so a shot of
+    /// a refreshed bag carries the refresh and not just the bag.
+    @Test func theRefreshSaysWhatItAskedAndWhatCameBack() async {
+        let storage = MemoryBagStorage(lines: [
+            BagLine(product: product(), size: "5-6 YRS", quantity: 1),
+            BagLine(product: product(id: "gid://shopify/Product/999"), size: "5-6 YRS", quantity: 1)
+        ])
+        let store = ShopStore(client: ByIDClient(known: [product()]), products: [], bagStorage: storage)
+
+        await store.refreshBag()
+
+        #expect(store.bagRefreshSummary.contains("2 lines"))
+        #expect(store.bagRefreshSummary.contains("1 no longer in the shop"))
+    }
+
+    /// The total is the money that would leave the shopper's account, so a line that cannot be bought
+    /// keeps its price on its row but is not counted, and the bag says what it left out.
+    @Test func theTotalCountsOnlyWhatCanBeBought() async {
+        let storage = MemoryBagStorage(lines: [
+            BagLine(product: product(price: 100), size: "5-6 YRS", quantity: 1),
+            BagLine(product: product(id: "gid://shopify/Product/999", price: 50), size: "5-6 YRS", quantity: 1)
+        ])
+        let store = ShopStore(client: ByIDClient(known: [product(price: 100)]), products: [], bagStorage: storage)
+
+        await store.refreshBag()
+
+        #expect(store.bagTotal == 100)
+        #expect(store.bagTotalNotCounted == 50)
+        #expect(store.bag.count == 2)
+    }
+
+    /// A sold-out size is left out of the total for the same reason as a product the shop no longer has.
+    @Test func anOutOfStockLineIsNotCountedEither() async {
+        let soldOut = Product(
+            id: "gid://shopify/Product/8",
+            handle: "gone",
+            title: "Sold out",
+            collection: .kids,
+            price: 80,
+            sizes: ["M"],
+            variants: [ProductVariant(id: "v8", size: "M", isAvailable: false, quantityAvailable: 0)]
+        )
+        let storage = MemoryBagStorage(lines: [
+            BagLine(product: product(price: 100), size: "5-6 YRS", quantity: 1),
+            BagLine(product: soldOut, size: "M", quantity: 1)
+        ])
+        let store = ShopStore(
+            client: ByIDClient(known: [product(price: 100), soldOut]),
+            products: [],
+            bagStorage: storage
+        )
+
+        await store.refreshBag()
+
+        #expect(store.bagTotal == 100)
+        #expect(store.bagTotalNotCounted == 80)
+    }
+
     /// A bag with nothing in it does not ask the shop anything.
     @Test func anEmptyBagAsksNothing() async {
         let client = ByIDClient(known: [])

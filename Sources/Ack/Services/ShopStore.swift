@@ -581,8 +581,21 @@ final class ShopStore {
         bag.reduce(0) { $0 + $1.quantity }
     }
 
+    /// What the shopper would actually pay: the lines that can still be bought. A line the shop no
+    /// longer has, or whose size has sold out, keeps its price on its row but is not counted here,
+    /// because a total that includes it is a number nobody can pay. The bag says so under the total.
     var bagTotal: Decimal {
-        bag.reduce(Decimal.zero) { $0 + $1.lineTotal }
+        buyableLines.reduce(Decimal.zero) { $0 + $1.lineTotal }
+    }
+
+    /// The lines the total counts: everything that can be bought right now.
+    var buyableLines: [BagLine] {
+        bag.filter { $0.isOutOfStock == false && isMissingFromShop($0) == false }
+    }
+
+    /// What the total leaves out, so the bag can say the amount rather than only the reason.
+    var bagTotalNotCounted: Decimal {
+        unavailableLines.reduce(Decimal.zero) { $0 + $1.lineTotal }
     }
 
     var isBagEmpty: Bool { bag.isEmpty }
