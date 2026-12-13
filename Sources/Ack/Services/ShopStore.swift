@@ -678,6 +678,20 @@ final class ShopStore {
         }
     }
 
+    /// The shop's own answer for one product, for a page that was opened from a list the shop may
+    /// have moved on from since. Nil when the shop cannot be reached or no longer has the product,
+    /// so the page keeps what it already shows rather than blanking: a page with yesterday's price
+    /// is better than an empty page, and the page says when it could not check.
+    func freshProduct(id: String) async -> Product? {
+        guard let client else { return nil }
+        do {
+            let fresh = try await client.products(ids: [id])
+            return fresh.first { $0.id == id }
+        } catch {
+            return nil
+        }
+    }
+
     /// A handoff needs something in the bag, no dead lines, and a connected handoff - which this
     /// build does not have, so this stays false for the right reason.
     var canStartCheckout: Bool {
