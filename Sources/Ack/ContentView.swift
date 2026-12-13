@@ -186,6 +186,12 @@ struct ContentView: View {
     private func seedBagForCapture() async {
         guard ProcessInfo.processInfo.arguments.contains("-captureBag") else { return }
 
+        // A capture of the end of the bag starts from an empty bag, so the shot is the short bag this
+        // launch seeds and not one an earlier launch on the same simulator left behind.
+        if ProcessInfo.processInfo.arguments.contains("-captureBagEnd") {
+            shop.emptyBagForCapture()
+        }
+
         // Wait for the store's own catalogue: the sample products have no store variant ids, so a
         // bag filled from them cannot be handed to a checkout and would prove nothing.
         func isFromTheStore(_ product: Product) -> Bool {
