@@ -10,8 +10,13 @@ struct ProductDetailView: View {
     let product: Product
 
     @Environment(ShopStore.self) private var shop
+    /// The product as the shop describes it now. It starts as the copy the list handed over, and the
+    /// page asks the shop again when it opens, because a list can be minutes or days old.
+    @State private var shown: Product
     @State private var selection: ProductSelection
     @State private var addedToBag = false
+    /// What the shop's fresh answer changed, when it changed something the shopper can see.
+    @State private var refreshNote: String?
 
     /// Measured height of the bar pinned to the bottom, so the page can end above it.
     @State private var addBarHeight: CGFloat = 0
@@ -25,6 +30,7 @@ struct ProductDetailView: View {
 
     init(product: Product) {
         self.product = product
+        _shown = State(initialValue: product)
         _selection = State(initialValue: ProductSelection(product: product))
     }
 
@@ -34,6 +40,7 @@ struct ProductDetailView: View {
                 .task { scrollForCapture(proxy) }
                 .task { selectSizeForCapture() }
                 .task { turnToSecondPhotoForCapture() }
+                .task { await refreshFromShop() }
         }
     }
 
@@ -44,7 +51,7 @@ struct ProductDetailView: View {
     private func selectSizeForCapture() {
         #if DEBUG
         guard ProcessInfo.processInfo.arguments.contains("-captureSelectFirstSize") else { return }
-        guard selection.selectedSize == nil, let first = product.availableSizes.first else { return }
+        guard selection.selectedSize == nil, let first = shown.availableSizes.first else { return }
         selection.select(size: first)
         #endif
     }
@@ -55,12 +62,12 @@ struct ProductDetailView: View {
                 imagery
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(product.title)
+                    Text(shown.title)
                         .font(.title2.weight(.semibold))
                     HStack(spacing: 8) {
-                        Text(Money.zar(product.price))
+                        Text(Money.zar(shown.price))
                             .font(.title3)
-                        if let compareAtPrice = product.compareAtPrice {
+                        if let compareAtPrice = shown.compareAtPrice {
                             Text(Money.zar(compareAtPrice))
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
@@ -70,10 +77,16 @@ struct ProductDetailView: View {
                     Text(selection.stockSummary)
                         .font(.subheadline)
                         .foregroundStyle(selection.isSoldOut ? AckTheme.accent : Color.secondary)
+                    if let refreshNote {
+                        Text(refreshNote)
+                            .font(.footnote)
+                            .foregroundStyle(AckTheme.accent)
+                            .accessibilityIdentifier("product-refresh-note")
+                    }
                 }
                 .padding(.horizontal)
 
-                let descriptionBlocks = product.descriptionBlocks
+                let descriptionBlocks = shown.descriptionBlocks
                 if descriptionBlocks.isEmpty == false {
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(Array(descriptionBlocks.enumerated()), id: \.offset) { _, block in
@@ -104,7 +117,12 @@ struct ProductDetailView: View {
                     addBarHeight = height
                 }
         }
-        .navigationTitle(product.title)
+        // The bar keeps its own background while the page scrolls under it. Without one the title
+        // drawn in the bar and the title in the page scroll past each other and read as the same
+        // words printed twice, one behind the other.
+        .toolbarBackground(BrandTokens.ColorRole.surface, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .navigationTitle(shown.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -136,13 +154,32 @@ struct ProductDetailView: View {
         #endif
     }
 
+    /// Asks the shop what this product is now, once the page opens. A list can be minutes or days
+    /// old: the size a shopper picked from it may have sold out, and the price may have moved. The
+    /// page keeps the copy it was handed if the shop cannot answer, and says what changed when it can.
+    private func refreshFromShop() async {
+        guard let fresh = await shop.freshProduct(id: product.id), fresh != shown else { return }
+        let chosen = selection.selectedSize
+        let wasAvailable = chosen.map { shown.availableSizes.contains($0) } ?? true
+        let previousPrice = shown.price
+
+        shown = fresh
+        selection = ProductSelection(product: fresh, selectedSize: chosen)
+
+        if let chosen, wasAvailable, fresh.availableSizes.contains(chosen) == false {
+            refreshNote = "Size \(chosen) has just sold out, so it is no longer chosen."
+        } else if fresh.price != previousPrice {
+            refreshNote = "The price is now \(Money.zar(fresh.price))."
+        }
+    }
+
     /// A hook for capturing a later photo on CI: launched with `-captureSecondPhoto`, the gallery
     /// turns to the store's second photo once it has drawn, because a capture cannot swipe. Debug
     /// builds only, and with the argument absent the first photo stays on screen.
     private func turnToSecondPhotoForCapture() {
         #if DEBUG
         guard ProcessInfo.processInfo.arguments.contains("-captureSecondPhoto") else { return }
-        guard product.photoURLs.count > 1 else { return }
+        guard shown.photoURLs.count > 1 else { return }
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
             withAnimation { photoIndex = 1 }
@@ -158,7 +195,7 @@ struct ProductDetailView: View {
     /// full screen of picture and nothing else. A product with more than one photo gets the page dots
     /// the store's own gallery shows, and swipes between them.
     private var imagery: some View {
-        let photos = product.photoURLs
+        let photos = shown.photoURLs
 
         return ZStack {
             BrandTokens.ColorRole.surfaceRaised
