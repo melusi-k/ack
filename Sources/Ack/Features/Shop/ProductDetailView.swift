@@ -16,6 +16,9 @@ struct ProductDetailView: View {
     /// Measured height of the bar pinned to the bottom, so the page can end above it.
     @State private var addBarHeight: CGFloat = 0
 
+    /// Which of the store's photos the gallery is showing.
+    @State private var photoIndex = 0
+
     /// How tall the photo frame is. Capped so a portrait photo does not take the whole screen and
     /// leave the price and the size choice below the fold.
     private static let imageryHeight: CGFloat = 320
@@ -30,6 +33,7 @@ struct ProductDetailView: View {
             page(proxy: proxy)
                 .task { scrollForCapture(proxy) }
                 .task { selectSizeForCapture() }
+                .task { turnToSecondPhotoForCapture() }
         }
     }
 
@@ -69,12 +73,17 @@ struct ProductDetailView: View {
                 }
                 .padding(.horizontal)
 
-                if product.descriptionText.isEmpty == false {
-                    Text(product.descriptionText)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal)
-                        .id("description")
+                let descriptionBlocks = product.descriptionBlocks
+                if descriptionBlocks.isEmpty == false {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(Array(descriptionBlocks.enumerated()), id: \.offset) { _, block in
+                            descriptionBlock(block)
+                        }
+                    }
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal)
+                    .id("description")
                 }
 
                 if selection.requiresSize {
@@ -127,33 +136,44 @@ struct ProductDetailView: View {
         #endif
     }
 
-    /// The store's photography, shown whole.
+    /// A hook for capturing a later photo on CI: launched with `-captureSecondPhoto`, the gallery
+    /// turns to the store's second photo once it has drawn, because a capture cannot swipe. Debug
+    /// builds only, and with the argument absent the first photo stays on screen.
+    private func turnToSecondPhotoForCapture() {
+        #if DEBUG
+        guard ProcessInfo.processInfo.arguments.contains("-captureSecondPhoto") else { return }
+        guard product.photoURLs.count > 1 else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            withAnimation { photoIndex = 1 }
+        }
+        #endif
+    }
+
+    /// The store's photography, paged through in the store's own order, each photo shown whole.
     ///
-    /// The photo fits inside a raised frame rather than filling it: a shoe cropped to fill a tall
-    /// frame is cut off at both edges and cannot be recognised, which is worse than the bands a fit
-    /// leaves. The frame is capped in height so the title and price sit on screen with the photo
-    /// instead of a full screen of picture and nothing else.
+    /// A photo fits inside a raised frame rather than filling it: a shoe cropped to fill a tall frame
+    /// is cut off at both edges and cannot be recognised, which is worse than the bands a fit leaves.
+    /// The frame is capped in height so the title and price sit on screen with the photo instead of a
+    /// full screen of picture and nothing else. A product with more than one photo gets the page dots
+    /// the store's own gallery shows, and swipes between them.
     private var imagery: some View {
-        ZStack {
+        let photos = product.photoURLs
+
+        return ZStack {
             BrandTokens.ColorRole.surfaceRaised
 
-            if let imageURL = product.imageURL {
-                AsyncImage(url: imageURL) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image
-                            .resizable()
-                            .scaledToFit()
-                    case .failure:
-                        noImageNote
-                    case .empty:
-                        ProgressView()
-                    @unknown default:
-                        noImageNote
+            if photos.isEmpty {
+                noImageNote
+            } else {
+                TabView(selection: $photoIndex) {
+                    ForEach(Array(photos.enumerated()), id: \.offset) { index, url in
+                        photo(url)
+                            .tag(index)
                     }
                 }
-            } else {
-                noImageNote
+                .tabViewStyle(.page(indexDisplayMode: photos.count > 1 ? .always : .never))
+                .indexViewStyle(.page(backgroundDisplayMode: .always))
             }
         }
         .frame(maxWidth: .infinity)
@@ -161,7 +181,49 @@ struct ProductDetailView: View {
         .clipped()
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .padding(.horizontal)
-        .accessibilityHidden(true)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(photos.count > 1
+            ? "Product photo \(photoIndex + 1) of \(photos.count)"
+            : "Product photo")
+    }
+
+    /// One photo of the product, fitted into the frame rather than cropped to fill it.
+    private func photo(_ url: URL) -> some View {
+        AsyncImage(url: url) { phase in
+            switch phase {
+            case .success(let image):
+                image
+                    .resizable()
+                    .scaledToFit()
+            case .failure:
+                noImageNote
+            case .empty:
+                ProgressView()
+            @unknown default:
+                noImageNote
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// One piece of the description, drawn at the break the store put in it: a heading is set apart
+    /// from the words around it, a list item carries its own dot, and a paragraph is its own block.
+    @ViewBuilder
+    private func descriptionBlock(_ block: ProductDescriptionBlock) -> some View {
+        switch block {
+        case .heading(let text):
+            Text(text)
+                .font(.headline)
+                .foregroundStyle(.primary)
+        case .paragraph(let text):
+            Text(text)
+        case .bullet(let text):
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("\u{2022}")
+                    .accessibilityHidden(true)
+                Text(text)
+            }
+        }
     }
 
     private var noImageNote: some View {
