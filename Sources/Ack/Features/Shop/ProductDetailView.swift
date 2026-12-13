@@ -13,6 +13,13 @@ struct ProductDetailView: View {
     @State private var selection: ProductSelection
     @State private var addedToBag = false
 
+    /// Measured height of the bar pinned to the bottom, so the page can end above it.
+    @State private var addBarHeight: CGFloat = 0
+
+    /// How tall the photo frame is. Capped so a portrait photo does not take the whole screen and
+    /// leave the price and the size choice below the fold.
+    private static let imageryHeight: CGFloat = 320
+
     init(product: Product) {
         self.product = product
         _selection = State(initialValue: ProductSelection(product: product))
@@ -76,7 +83,18 @@ struct ProductDetailView: View {
             }
             .padding(.vertical)
         }
-        .safeAreaInset(edge: .bottom) { addBar(proxy: proxy) }
+        // The bar floats over the page and the page carries its measured height as a bottom inset,
+        // so the note under the button cannot be cut off by the screen edge and the end of the page
+        // can always be scrolled clear of it.
+        .contentMargins(.bottom, BagLayout.bottomContentInset(barHeight: addBarHeight), for: .scrollContent)
+        .overlay(alignment: .bottom) {
+            addBar(proxy: proxy)
+                .onGeometryChange(for: CGFloat.self) { geometry in
+                    geometry.size.height
+                } action: { height in
+                    addBarHeight = height
+                }
+        }
         .navigationTitle(product.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -109,9 +127,12 @@ struct ProductDetailView: View {
         #endif
     }
 
-    /// The store's photography. The image fills a raised frame rather than fitting inside it, so a
-    /// photo of any shape leaves no bands, and the frame follows the appearance like the rest of
-    /// the page while a photo loads or when the store has none.
+    /// The store's photography, shown whole.
+    ///
+    /// The photo fits inside a raised frame rather than filling it: a shoe cropped to fill a tall
+    /// frame is cut off at both edges and cannot be recognised, which is worse than the bands a fit
+    /// leaves. The frame is capped in height so the title and price sit on screen with the photo
+    /// instead of a full screen of picture and nothing else.
     private var imagery: some View {
         ZStack {
             BrandTokens.ColorRole.surfaceRaised
@@ -122,7 +143,7 @@ struct ProductDetailView: View {
                     case .success(let image):
                         image
                             .resizable()
-                            .scaledToFill()
+                            .scaledToFit()
                     case .failure:
                         noImageNote
                     case .empty:
@@ -136,7 +157,7 @@ struct ProductDetailView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .aspectRatio(3.0 / 4.0, contentMode: .fit)
+        .frame(height: Self.imageryHeight)
         .clipped()
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .padding(.horizontal)
