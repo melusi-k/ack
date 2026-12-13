@@ -322,6 +322,9 @@ struct ContentView: View {
                 // shopper picks it from the filter sheet. Debug builds only.
                 shop.filter.toggleSize(size)
             }
+            if let category = ProcessInfo.processInfo.captureSearchCategory {
+                shop.filter.collectionHandle = category
+            }
             if let words = ProcessInfo.processInfo.captureSearchText {
                 shop.searchText = words
                 await shop.search()
@@ -466,6 +469,17 @@ private extension ProcessInfo {
     var captureDepartmentHandle: String? {
         guard
             let index = arguments.firstIndex(of: "-captureDepartment"),
+            arguments.index(after: index) < arguments.endIndex
+        else {
+            return nil
+        }
+        return arguments[arguments.index(after: index)]
+    }
+
+    /// The collection handle given as `-captureSearchCategory <handle>` on the command line, if any.
+    var captureSearchCategory: String? {
+        guard
+            let index = arguments.firstIndex(of: "-captureSearchCategory"),
             arguments.index(after: index) < arguments.endIndex
         else {
             return nil
