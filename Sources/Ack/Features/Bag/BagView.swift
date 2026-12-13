@@ -7,6 +7,8 @@ struct BagView: View {
     @Environment(TabReselection.self) private var reselection
 
     @State private var isPresentingCheckout = false
+    /// Measured height of the checkout bar, so the list can end above it.
+    @State private var checkoutBarHeight: CGFloat = 0
     @State private var checkoutFailure: String?
     /// Set once the store's checkout reports completion, and only when the bag clear actually
     /// happened, so a repeated completion cannot show the confirmation twice.
@@ -32,33 +34,46 @@ struct BagView: View {
                             }
                             .onDelete(perform: delete)
                         } header: {
-                            Text(lineCountLabel)
-                                .id(TabTop.marker)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(lineCountLabel)
+                                    .id(TabTop.marker)
+                                #if DEBUG
+                                // The capture workflow photographs these lines. They sit above the
+                                // lines, not in the footer, so a long bag cannot push them off screen.
+                                if shop.bagRestoreNote.isEmpty == false {
+                                    Text("Capture note: \(shop.bagRestoreNote)")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                        .textCase(nil)
+                                        .accessibilityIdentifier("bag-restore-note")
+                                }
+                                if shop.bagRefreshSummary.isEmpty == false {
+                                    Text("Capture note: \(shop.bagRefreshSummary)")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                        .textCase(nil)
+                                        .accessibilityIdentifier("bag-refresh-note")
+                                }
+                                #endif
+                            }
                         } footer: {
                             if let notice = shop.bagNotice {
                                 Text(notice.message)
                                     .foregroundStyle(.secondary)
                             }
-                            #if DEBUG
-                            // The capture workflow photographs this line, so a shot of a full bag
-                            // says whether it came back from this phone or was filled in this launch.
-                            if shop.bagRestoreNote.isEmpty == false {
-                                Text("Capture note: \(shop.bagRestoreNote)")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityIdentifier("bag-restore-note")
-                            }
-                            if shop.bagRefreshSummary.isEmpty == false {
-                                Text("Capture note: \(shop.bagRefreshSummary)")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityIdentifier("bag-refresh-note")
-                            }
-                            #endif
                         }
                     }
-                    .safeAreaInset(edge: .bottom) {
+                    // The bar floats over the list, and the list's scroll content is inset by
+                    // exactly the bar's measured height, so the last line can always be scrolled
+                    // clear of it instead of resting underneath.
+                    .contentMargins(.bottom, BagLayout.bottomContentInset(barHeight: checkoutBarHeight), for: .scrollContent)
+                    .overlay(alignment: .bottom) {
                         checkoutBar
+                            .onGeometryChange(for: CGFloat.self) { proxy in
+                                proxy.size.height
+                            } action: { height in
+                                checkoutBarHeight = height
+                            }
                     }
                     .onChange(of: reselection.count(for: .bag)) { _, _ in
                         withAnimation { proxy.scrollTo(TabTop.marker, anchor: .top) }
