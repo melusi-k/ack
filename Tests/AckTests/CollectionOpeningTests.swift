@@ -40,6 +40,7 @@ private final class Asked: @unchecked Sendable {
     }
 }
 
+@MainActor
 struct CollectionOpeningTests {
     @Test func theCatalogueAsksTheStoreForTheCollectionItWasGiven() async {
         let client = RecordingClient()
