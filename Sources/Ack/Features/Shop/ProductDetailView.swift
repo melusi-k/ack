@@ -173,7 +173,7 @@ struct ProductDetailView: View {
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: photos.count > 1 ? .always : .never))
-                .indexViewStyle(.page(backgroundDisplayMode: .interactive))
+                .indexViewStyle(.page(backgroundDisplayMode: .always))
             }
         }
         .frame(maxWidth: .infinity)
