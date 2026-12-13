@@ -16,6 +16,9 @@ struct HomeFeedView: View {
     /// Called when the shopper taps the search field in the header.
     var openSearch: () -> Void = {}
 
+    /// A notice floated over the top right, the way the reference app floats its delivery card.
+    var notice: HomeNotice? = nil
+
     @State private var phase: Phase = .loading
 
     /// Taps on the Shop tab while it is already showing.
@@ -33,6 +36,13 @@ struct HomeFeedView: View {
             content
         }
         .background(BrandTokens.ColorRole.surface)
+        .overlay(alignment: .topTrailing) {
+            if let notice {
+                HomeNoticeCard(notice: notice)
+                    .padding(.trailing, 12)
+                    .padding(.top, 8)
+            }
+        }
         .task { await load() }
     }
 

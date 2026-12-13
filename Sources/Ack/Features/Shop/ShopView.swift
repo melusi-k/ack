@@ -102,9 +102,15 @@ struct ShopView: View {
                 #endif
                 return
             }
-            guard let handle = initialDepartmentHandle,
-                  let department = ShopNavigation.department(for: handle) else { return }
-            await shop.selectDepartment(department)
+            guard let handle = initialDepartmentHandle else { return }
+            if let department = ShopNavigation.department(for: handle) {
+                await shop.selectDepartment(department)
+            } else {
+                // A store collection that is not one of the app's departments, such as the new
+                // arrivals the home notice points at. Open it as the collection the store made,
+                // instead of falling back to the whole shop under a pill that promised otherwise.
+                await shop.selectCollection(handle)
+            }
             #if DEBUG
             await applyCatalogueFilterForCapture()
             #endif
