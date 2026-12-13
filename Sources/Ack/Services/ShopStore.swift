@@ -51,6 +51,10 @@ final class ShopStore {
     /// from this phone rather than one filled in this launch. Debug builds only.
     private(set) var bagRestoreNote: String = ""
 
+    /// What the last bag refresh asked the shop and what came back, for the capture line. Debug
+    /// builds only: a screenshot of a refreshed bag should carry the refresh, not just the bag.
+    private(set) var bagRefreshSummary: String = ""
+
     /// What the last catalogue load asked for and what came back. Debug builds only: the capture
     /// workflow photographs it, so a screenshot of an empty grid says why it is empty.
     var lastCatalogueNote: String = ""
@@ -586,10 +590,80 @@ final class ShopStore {
     /// Lines whose variant cannot be bought any more.
     var outOfStockLines: [BagLine] { bag.filter(\.isOutOfStock) }
 
+    /// Products the last bag refresh found no product for. Not saved with the bag: whether a product
+    /// is still in the shop is a fact about the shop now, and the next refresh works it out again.
+    private(set) var missingBagProductIDs: Set<String> = []
+
+    /// What the last bag refresh had to say, when it could not reach the shop. The bag says it above
+    /// the total rather than showing prices as if they were today's.
+    private(set) var bagRefreshNote: String?
+
+    /// True when the shop no longer has this line's product at all.
+    func isMissingFromShop(_ line: BagLine) -> Bool {
+        missingBagProductIDs.contains(line.product.id)
+    }
+
+    /// Lines that cannot be handed to a checkout: the size is gone, or the shop no longer has the
+    /// product at all.
+    var unavailableLines: [BagLine] {
+        bag.filter { $0.isOutOfStock || isMissingFromShop($0) }
+    }
+
+    /// Asks the shop what the bag's lines are worth now, in one call for the whole bag. This is what
+    /// stops a line left overnight from showing yesterday's price until the shopper happens to open
+    /// the product again.
+    ///
+    /// A line whose product the shop no longer has stays in the bag, marked, rather than vanishing:
+    /// what a shopper put there is theirs to remove, and something disappearing on its own is a worse
+    /// surprise than something that says it is gone.
+    func refreshBag() async {
+        guard let client, bag.isEmpty == false else { return }
+        let ids = Array(Set(bag.map(\.product.id)))
+        do {
+            let fresh = try await client.products(ids: ids)
+            let found = Dictionary(fresh.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            missingBagProductIDs = Set(ids).subtracting(found.keys)
+            bagRefreshNote = nil
+            var changed = false
+            for index in bag.indices {
+                let line = bag[index]
+                guard let product = found[line.product.id] else { continue }
+                let limit = stockLimit(of: product, size: line.size)
+                let variant = variantID(of: product, size: line.size)
+                guard line.product != product || line.stockLimit != limit || line.variantID != variant else {
+                    continue
+                }
+                bag[index] = BagLine(
+                    product: product,
+                    size: line.size,
+                    quantity: line.quantity,
+                    stockLimit: limit,
+                    variantID: variant
+                )
+                changed = true
+            }
+            if changed { saveBag() }
+            #if DEBUG
+            let lineWord = ids.count == 1 ? "1 line" : "\(ids.count) lines"
+            let gone = missingBagProductIDs.count
+            let answer = gone == 0
+                ? "all still in the shop"
+                : (gone == 1 ? "1 no longer in the shop" : "\(gone) no longer in the shop")
+            bagRefreshSummary = "asked the shop about \(lineWord) at launch: \(answer)"
+            #endif
+        } catch is CancellationError {
+            return
+        } catch {
+            // The shop did not answer. The bag keeps the prices it already shows and says where they
+            // came from, rather than putting an error where the bag should be.
+            bagRefreshNote = "The shop could not be reached, so these are the prices from when they were added."
+        }
+    }
+
     /// A handoff needs something in the bag, no dead lines, and a connected handoff - which this
     /// build does not have, so this stays false for the right reason.
     var canStartCheckout: Bool {
-        isBagEmpty == false && outOfStockLines.isEmpty && handoff.isConnected
+        isBagEmpty == false && unavailableLines.isEmpty && handoff.isConnected
     }
 
     func replaceCatalogue(_ products: [Product]) {

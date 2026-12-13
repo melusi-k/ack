@@ -240,3 +240,36 @@ struct StorefrontDecodingTests {
         }
     }
 }
+
+/// The products-by-id answer, which is what a bag asks for when it comes back from an earlier
+/// launch. A null entry is the shop saying it no longer has that product, and it has to read as a
+/// missing product rather than as a decoding failure.
+@MainActor
+struct ProductsByIDDecodingTests {
+    @Test func aNullEntryReadsAsAMissingProduct() throws {
+        let body = """
+        {"data":{"nodes":[
+          {"id":"gid://shopify/Product/1","handle":"leggings","title":"Long Legging Black",
+           "description":null,"availableForSale":true,"featuredImage":null,
+           "collections":{"nodes":[{"handle":"kids"}]},
+           "priceRange":{"minVariantPrice":{"amount":"149.99","currencyCode":"ZAR"}},
+           "options":[{"name":"Size","values":["5-6 YRS"]}],
+           "variants":{"nodes":[{"id":"gid://shopify/ProductVariant/70","availableForSale":true,
+             "quantityAvailable":3,"selectedOptions":[{"name":"Size","value":"5-6 YRS"}]}]}},
+          null
+        ]}}
+        """
+        let products = try ShopifyStorefrontClient.decodeProductsByID(Data(body.utf8))
+
+        #expect(products.count == 1)
+        #expect(products.first?.id == "gid://shopify/Product/1")
+        #expect(products.first?.price == 149.99)
+        #expect(products.first?.variants.first?.quantityAvailable == 3)
+    }
+
+    @Test func aBodyThatCannotBeReadIsADecodingError() {
+        #expect(throws: StorefrontError.decoding) {
+            _ = try ShopifyStorefrontClient.decodeProductsByID(Data("not json".utf8))
+        }
+    }
+}

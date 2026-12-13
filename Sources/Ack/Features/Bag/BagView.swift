@@ -48,6 +48,12 @@ struct BagView: View {
                                     .foregroundStyle(.secondary)
                                     .accessibilityIdentifier("bag-restore-note")
                             }
+                            if shop.bagRefreshSummary.isEmpty == false {
+                                Text("Capture note: \(shop.bagRefreshSummary)")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityIdentifier("bag-refresh-note")
+                            }
                             #endif
                         }
                     }
@@ -153,8 +159,20 @@ struct BagView: View {
                 Text(Money.zar(shop.bagTotal))
                     .font(.headline)
             }
+            if shop.missingBagProductIDs.isEmpty == false {
+                Text(missingMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
             if shop.outOfStockLines.isEmpty == false {
                 Text(outOfStockMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            if let note = shop.bagRefreshNote {
+                Text(note)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -175,6 +193,13 @@ struct BagView: View {
         .padding()
         .background(BrandTokens.ColorRole.surface)
         .overlay(alignment: .top) { Divider() }
+    }
+
+    /// Why a bag with a line the shop no longer has cannot be handed on, in the shopper's words.
+    private var missingMessage: String {
+        let count = shop.missingBagProductIDs.count
+        let which = count == 1 ? "One line is" : "\(count) lines are"
+        return "\(which) no longer in the shop, so the bag cannot be handed to a checkout until \(count == 1 ? "it is" : "they are") removed."
     }
 
     private var outOfStockMessage: String {
@@ -203,7 +228,13 @@ private struct BagLineRow: View {
                     Text(line.size)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    if line.isOutOfStock {
+                    if shop.isMissingFromShop(line) {
+                        // The shop no longer has this product at all. Saying so is the difference
+                        // between a bag that looks broken and one that explains itself.
+                        Label("No longer in the shop", systemImage: "xmark.circle.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    } else if line.isOutOfStock {
                         // Words rather than colour: the brand accent is green, which would read as
                         // good news on a line that cannot be bought.
                         Label("Out of stock", systemImage: "exclamationmark.circle.fill")
@@ -228,6 +259,7 @@ private struct BagLineRow: View {
                 in: 0...quantityCeiling
             )
             .labelsHidden()
+            .disabled(shop.isMissingFromShop(line))
             .accessibilityLabel("Quantity for \(line.product.title), size \(line.size)")
         }
     }

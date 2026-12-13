@@ -188,6 +188,28 @@ struct ContentView: View {
             shop.seedBagLineForCapture(product: soldOut, size: size, quantity: 1)
         }
 
+        // A line whose product the shop no longer has, for the capture of a refreshed bag: the next
+        // launch asks the shop about it and is told there is nothing there. Debug builds only.
+        if ProcessInfo.processInfo.arguments.contains("-captureBagMissing") {
+            let gone = Product(
+                id: "gid://shopify/Product/99999999999999",
+                handle: "fleece-hoodie-navy",
+                title: "Fleece Hoodie Navy",
+                collection: .kids,
+                price: 249.99,
+                sizes: ["M"],
+                variants: [
+                    ProductVariant(
+                        id: "gid://shopify/ProductVariant/99999999999998",
+                        size: "M",
+                        isAvailable: true,
+                        quantityAvailable: 4
+                    )
+                ]
+            )
+            shop.seedBagLineForCapture(product: gone, size: "M", quantity: 1)
+        }
+
         isCapturingBag = true
     }
 

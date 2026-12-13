@@ -49,6 +49,13 @@ struct FixtureStorefrontClient: StorefrontClient {
         return page(of: matching, first: first, after: after)
     }
 
+    /// The fixture catalogue answers by id the way the store does: what it has, and nothing for an
+    /// id it does not know.
+    func products(ids: [String]) async throws -> [Product] {
+        let wanted = Set(ids)
+        return catalogue.filter { wanted.contains($0.id) }
+    }
+
     /// One page of a list, in the shape the live store answers with: the products, whether there is
     /// another page, and a cursor that is the index of the next one.
     private func page(of matching: [Product], first: Int, after: String?) -> ProductPage {
