@@ -14,8 +14,13 @@ struct BagView: View {
     /// happened, so a repeated completion cannot show the confirmation twice.
     @State private var didCompleteCheckout = false
 
+    /// The bag's own stack. A line opens its product from here, so the bag is a way back into
+    /// browsing rather than a dead end: the shopper can look at the photos, change size or check
+    /// stock without hunting for the product again in the catalogue.
+    @State private var path = NavigationPath()
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Group {
                 if didCompleteCheckout {
                     confirmation
@@ -97,6 +102,11 @@ struct BagView: View {
                 }
             }
             .navigationTitle("Bag")
+            .navigationDestination(for: ShopRoute.self) { route in
+                if case .product(let product) = route {
+                    ProductDetailView(product: product)
+                }
+            }
             .sheet(isPresented: $isPresentingCheckout) {
                 checkoutSheet
             }
@@ -107,6 +117,16 @@ struct BagView: View {
                 guard ProcessInfo.processInfo.arguments.contains("-captureCheckout") else { return }
                 try? await Task.sleep(for: .seconds(4))
                 if shop.canStartCheckout { isPresentingCheckout = true }
+                #endif
+            }
+            .task {
+                #if DEBUG
+                // A hook for capturing a bag line's product on CI: launched with
+                // `-captureBagProduct`, the bag opens its first line's product once it has drawn, so
+                // the shot shows the way back from the bag. Debug builds only.
+                guard ProcessInfo.processInfo.arguments.contains("-captureBagProduct") else { return }
+                try? await Task.sleep(for: .seconds(3))
+                if let first = shop.bag.first { path.append(ShopRoute.product(first.product)) }
                 #endif
             }
             .alert(
@@ -265,8 +285,34 @@ private struct BagLineRow: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            thumbnail
-            VStack(alignment: .leading, spacing: 4) {
+            NavigationLink(value: ShopRoute.product(line.product)) {
+                HStack(alignment: .center, spacing: 12) {
+                    thumbnail
+                    summary
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("bag-line-open")
+            .accessibilityLabel("Open \(line.product.title), size \(line.size)")
+            Spacer()
+            Stepper(
+                "Quantity",
+                value: Binding(
+                    get: { line.quantity },
+                    set: { shop.setQuantity($0, for: line.id) }
+                ),
+                in: 0...quantityCeiling
+            )
+            .labelsHidden()
+            .disabled(shop.isMissingFromShop(line))
+            .accessibilityLabel("Quantity for \(line.product.title), size \(line.size)")
+        }
+    }
+
+    /// The title, size and stock wording for a line. Kept separate from the row so the whole block
+    /// is the tap target that opens the product, while the quantity control stays its own control.
+    private var summary: some View {
+        VStack(alignment: .leading, spacing: 4) {
                 Text(line.product.title)
                 HStack(spacing: 6) {
                     Text(line.size)
@@ -292,19 +338,6 @@ private struct BagLineRow: View {
                 }
                 Text(Money.zar(line.lineTotal))
                     .font(.subheadline)
-            }
-            Spacer()
-            Stepper(
-                "Quantity",
-                value: Binding(
-                    get: { line.quantity },
-                    set: { shop.setQuantity($0, for: line.id) }
-                ),
-                in: 0...quantityCeiling
-            )
-            .labelsHidden()
-            .disabled(shop.isMissingFromShop(line))
-            .accessibilityLabel("Quantity for \(line.product.title), size \(line.size)")
         }
     }
 
