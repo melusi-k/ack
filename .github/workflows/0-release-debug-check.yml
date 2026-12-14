@@ -2,8 +2,9 @@ name: Release build carries no debug lines
 
 # Builds the app in Release, then looks in the built binary for the lines a capture shows under the
 # results and in the bag. A byte search, not `strings`: the first attempt used `strings`, found
-# nothing even in a Debug build, and so proved nothing. The control phrases at the top must be found
-# in both builds, or the check fails rather than passing on a search that never worked.
+# nothing even in a Debug build, and so proved nothing. The control phrases must be found in both
+# builds, or the check fails rather than passing on a search that never worked. The counts go to the
+# job summary so the result is readable even when the log viewer is down.
 
 on:
   push:
@@ -53,52 +54,63 @@ jobs:
 
       - name: Look in both binaries
         run: |
-          set -euo pipefail
-          RELEASE="$(find "$RUNNER_TEMP/dd-release" -name 'Ack.app' -type d | head -1)/Ack"
-          DEBUG="$(find "$RUNNER_TEMP/dd-debug" -name 'Ack.app' -type d | head -1)/Ack"
-          echo "Release binary: $RELEASE"
-          echo "Debug binary:   $DEBUG"
-          ls -l "$RELEASE" "$DEBUG"
-          count() { grep -a -c -F -- "$2" "$1" || true; }
+          set -uo pipefail
+          SUMMARY="$GITHUB_STEP_SUMMARY"
+          RELEASE_APP="$(find "$RUNNER_TEMP/dd-release" -name 'Ack.app' -type d | head -1)"
+          DEBUG_APP="$(find "$RUNNER_TEMP/dd-debug" -name 'Ack.app' -type d | head -1)"
+          RELEASE="$RELEASE_APP/Ack"
+          DEBUG="$DEBUG_APP/Ack"
+          {
+            echo "## Release build debug-line check"
+            echo ""
+            echo "- Release app: $RELEASE_APP"
+            echo "- Debug app: $DEBUG_APP"
+            echo "- Release binary bytes: $(wc -c < "$RELEASE" 2>/dev/null || echo missing)"
+            echo "- Debug binary bytes: $(wc -c < "$DEBUG" 2>/dev/null || echo missing)"
+            echo ""
+            echo "| phrase | release | debug | rule |"
+            echo "| --- | --- | --- | --- |"
+          } >> "$SUMMARY"
+
+          count() { grep -a -c -F -- "$2" "$1" 2>/dev/null || true; }
 
           failed=0
-          echo "--- control: a string a shopper sees, which must be in both builds"
-          for phrase in "Add to bag" "Choose a size"; do
-            r="$(count "$RELEASE" "$phrase")"
-            d="$(count "$DEBUG" "$phrase")"
-            echo "  \"$phrase\": release $r, debug $d"
+
+          control() {
+            phrase="$1"
+            r="$(count "$RELEASE" "$phrase")"; r="${r:-0}"
+            d="$(count "$DEBUG" "$phrase")"; d="${d:-0}"
+            echo "| $phrase | $r | $d | must be in both builds |" >> "$SUMMARY"
             if [ "$r" -lt 1 ] || [ "$d" -lt 1 ]; then
-              echo "  control failed: the search cannot see a string that is certainly there."
+              echo "::error::control failed: \"$phrase\" release $r debug $d"
+              failed=1
+            fi
+          }
+
+          control "Add to bag"
+          control "Choose a size"
+
+          d="$(count "$DEBUG" "Debug:")"; d="${d:-0}"
+          echo "| Debug: | - | $d | must be in the debug build |" >> "$SUMMARY"
+          if [ "$d" -lt 1 ]; then
+            echo "::error::control failed: the Debug build does not carry \"Debug:\" either"
+            failed=1
+          fi
+
+          PHRASES=("Debug:" "page budget ran out" "asked the store for" "Live check:" "asked the shop about")
+          for phrase in "${PHRASES[@]}"; do
+            r="$(count "$RELEASE" "$phrase")"; r="${r:-0}"
+            echo "| $phrase | $r | - | must be absent from the release build |" >> "$SUMMARY"
+            if [ "$r" -ne 0 ]; then
+              echo "::error::found in the Release binary: \"$phrase\" ($r)"
               failed=1
             fi
           done
 
-          echo "--- control: the debug line must be in the Debug build"
-          d="$(count "$DEBUG" "Debug:")"
-          echo "  \"Debug:\": debug $d"
-          if [ "$d" -lt 1 ]; then
-            echo "  control failed: the Debug build does not carry the debug line either."
-            failed=1
-          fi
-
-          echo "--- the check: no debug line in the Release build"
-          while IFS= read -r phrase; do
-            r="$(count "$RELEASE" "$phrase")"
-            echo "  \"$phrase\": release $r"
-            if [ "$r" -ne 0 ]; then
-              echo "  FOUND IN RELEASE"
-              failed=1
-            fi
-          done <<'PHRASES'
-          Debug:
-          page budget ran out
-          asked the store for
-          Live check:
-          asked the shop about
-          PHRASES
-
           if [ "$failed" -ne 0 ]; then
-            echo "The check did not pass."
+            echo "" >> "$SUMMARY"
+            echo "**The check did not pass.**" >> "$SUMMARY"
             exit 1
           fi
-          echo "Every control passed and no debug line is in the Release binary."
+          echo "" >> "$SUMMARY"
+          echo "**Every control passed and no debug line is in the Release binary.**" >> "$SUMMARY"
