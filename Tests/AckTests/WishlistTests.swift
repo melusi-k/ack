@@ -194,12 +194,15 @@ struct WishlistTests {
         // The saved grid's rule, not its pixels: a maximum as well as a minimum, so the single saved
         // product a new shopper meets first is a card and not a full-width banner. The pixels are
         // checked on the capture shot.
-        guard let column = SavedView.columns.first, case .adaptive(let minimum, let maximum) = column.size else {
-            Issue.record("the saved grid is not adaptive")
-            return
+        // Two fixed columns, so one saved product is half the screen like any other card rather
+        // than a full-width banner. The pixels are checked on the capture shot.
+        #expect(SavedView.columns.count == 2)
+        for column in SavedView.columns {
+            guard case .flexible = column.size else {
+                Issue.record("the saved grid is not two flexible columns")
+                return
+            }
         }
-        #expect(minimum == 150)
-        #expect(maximum == 200)
     }
 
     // MARK: - Fixtures
