@@ -370,17 +370,40 @@ private struct BagLineRow: View {
                 .accessibilityIdentifier("bag-line-open")
                 .accessibilityLabel("Open \(line.product.title), size \(line.size)")
                 Spacer()
-                Stepper(
-                    "Quantity",
-                    value: Binding(
-                        get: { line.quantity },
-                        set: { shop.setQuantity($0, for: line.id) }
-                    ),
-                    in: 0...quantityCeiling
-                )
-                .labelsHidden()
-                .disabled(shop.isMissingFromShop(line))
-                .accessibilityLabel("Quantity for \(line.product.title), size \(line.size)")
+                if line.isOutOfStock || shop.isMissingFromShop(line) {
+                    // A line that cannot be bought has no working stepper, and a stepper shows no
+                    // count, so the number is written out where the control would be: without it the
+                    // bag's own "3 items" cannot be reconciled from the rows. The visible Remove is
+                    // what takes the line out of the bag now that the stepper cannot, so a line that
+                    // cannot be bought still leaves in one tap rather than a hidden swipe.
+                    VStack(spacing: 6) {
+                        Text("\(line.quantity)")
+                            .font(.subheadline)
+                            .monospacedDigit()
+                            .accessibilityIdentifier("bag-line-quantity")
+                            .accessibilityLabel("Quantity \(line.quantity), cannot be changed")
+                        Button("Remove") {
+                            shop.remove(lineIDs: [line.id])
+                        }
+                        .font(.caption)
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(BrandTokens.ColorRole.accent)
+                        .accessibilityIdentifier("bag-line-remove")
+                        .accessibilityLabel("Remove \(line.product.title), size \(line.size) from the bag")
+                    }
+                    .frame(minWidth: 44, alignment: .trailing)
+                } else {
+                    Stepper(
+                        "Quantity",
+                        value: Binding(
+                            get: { line.quantity },
+                            set: { shop.setQuantity($0, for: line.id) }
+                        ),
+                        in: 0...quantityCeiling
+                    )
+                    .labelsHidden()
+                    .accessibilityLabel("Quantity for \(line.product.title), size \(line.size)")
+                }
             }
             saveForLaterButton
         }
