@@ -153,12 +153,18 @@ struct AccountView: View {
     /// shop does not have. The grid then asks the shop, so the shot carries a price that moved and a
     /// product that is gone. Debug builds only, and with the argument absent nothing is saved.
     private func seedStaleWishlistForCapture() async {
+        // The grid's sample catalogue is on screen before the store answers, and a sample product's
+        // id means nothing to the shop: saving one would prove nothing about a price the shop moved.
+        // Wait for products the store itself sent, which are the ones with a numeric variant id.
+        func isFromTheStore(_ product: Product) -> Bool {
+            product.variants.contains { CartPermalink.numericVariantID($0.id) != nil }
+        }
         var attempts = 0
-        while shop.products.count < 2, attempts < 30 {
+        while shop.products.filter(isFromTheStore).count < 2, attempts < 30 {
             try? await Task.sleep(for: .seconds(1))
             attempts += 1
         }
-        let store = shop.products
+        let store = shop.products.filter(isFromTheStore)
         guard store.count >= 2 else { return }
 
         let moved = store[0].atPriceForCapture(store[0].price + 200)
