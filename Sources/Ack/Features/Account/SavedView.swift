@@ -10,7 +10,10 @@ struct SavedView: View {
     @Environment(WishlistStore.self) private var wishlist
     let client: any StorefrontClient
 
-    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 16)]
+    /// The grid's column rule: a minimum so a card is readable and a maximum so one saved product is
+    /// a card the same size as any other, rather than one full-width banner.
+    static let columns = [GridItem(.adaptive(minimum: 150, maximum: 200), spacing: 16)]
+    private var columns: [GridItem] { Self.columns }
 
     var body: some View {
         ScrollView {
