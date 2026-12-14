@@ -190,6 +190,18 @@ struct WishlistTests {
         #expect(store.bag.first?.stockLimit == 5)
     }
 
+    @Test func oneSavedItemIsACardLikeAnyOther() {
+        // The saved grid's rule, not its pixels: a maximum as well as a minimum, so the single saved
+        // product a new shopper meets first is a card and not a full-width banner. The pixels are
+        // checked on the capture shot.
+        guard let column = SavedView.columns.first, case .adaptive(let minimum, let maximum) = column.size else {
+            Issue.record("the saved grid is not adaptive")
+            return
+        }
+        #expect(minimum == 150)
+        #expect(maximum == 200)
+    }
+
     // MARK: - Fixtures
 
     private static func defaults() -> UserDefaults {
