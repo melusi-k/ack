@@ -130,3 +130,28 @@ struct Product: Identifiable, Hashable, Sendable, Codable {
         return variants.contains(where: \.isAvailable)
     }
 }
+
+#if DEBUG
+extension Product {
+    /// A copy of this product at another price. Debug builds only: it exists so the capture of a
+    /// saved list can show a price that moved since the shopper saved it.
+    func atPriceForCapture(_ price: Decimal) -> Product {
+        Product(
+            id: id,
+            handle: handle,
+            title: title,
+            collection: collection,
+            collectionHandles: collectionHandles,
+            price: price,
+            compareAtPrice: compareAtPrice,
+            sizes: sizes,
+            isAvailable: isAvailable,
+            descriptionText: descriptionText,
+            descriptionHTML: descriptionHTML,
+            imageURL: imageURL,
+            imageURLs: imageURLs,
+            variants: variants
+        )
+    }
+}
+#endif

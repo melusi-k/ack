@@ -14,6 +14,10 @@ enum AccountRoute: Hashable {
 
 struct AccountView: View {
     @Environment(WishlistStore.self) private var wishlist
+    /// The store, so the saved grid can ask what the saved products are now.
+    let client: any StorefrontClient
+    /// The catalogue, so the capture of a stale list can save products the shop really has.
+    @Environment(ShopStore.self) private var shop
     /// Taps on the Account tab while it is already showing.
     @Environment(TabReselection.self) private var reselection
 
@@ -102,7 +106,7 @@ struct AccountView: View {
             .navigationDestination(for: AccountRoute.self) { route in
                 switch route {
                 case .saved:
-                    SavedView()
+                    SavedView(client: client)
                 }
             }
             #if DEBUG
@@ -137,13 +141,50 @@ struct AccountView: View {
     /// happens.
     private func openSavedGridForCapture() async {
         guard ProcessInfo.processInfo.arguments.contains("-captureSavedGrid") else { return }
+        if ProcessInfo.processInfo.arguments.contains("-captureSavedStale") {
+            await seedStaleWishlistForCapture()
+        }
         try? await Task.sleep(for: .seconds(4))
         path.append(AccountRoute.saved)
+    }
+
+    /// A hook for capturing a saved list that has been sitting on a phone: two real products, the
+    /// first saved at a price R200 higher than the shop has it now, the second saved under an id the
+    /// shop does not have. The grid then asks the shop, so the shot carries a price that moved and a
+    /// product that is gone. Debug builds only, and with the argument absent nothing is saved.
+    private func seedStaleWishlistForCapture() async {
+        // The grid's sample catalogue is on screen before the store answers, and a sample product's
+        // id means nothing to the shop: saving one would prove nothing about a price the shop moved.
+        // Wait for products the store itself sent, which are the ones with a numeric variant id.
+        func isFromTheStore(_ product: Product) -> Bool {
+            product.variants.contains { CartPermalink.numericVariantID($0.id) != nil }
+        }
+        var attempts = 0
+        while shop.products.filter(isFromTheStore).count < 2, attempts < 30 {
+            try? await Task.sleep(for: .seconds(1))
+            attempts += 1
+        }
+        let store = shop.products.filter(isFromTheStore)
+        guard store.count >= 2 else { return }
+
+        let moved = store[0].atPriceForCapture(store[0].price + 200)
+        let gone = Product(
+            id: "gid://shopify/Product/99999999999999",
+            handle: "a-saved-product-the-shop-no-longer-has",
+            title: "Saved product the shop no longer has",
+            collection: store[1].collection,
+            price: store[1].price,
+            sizes: store[1].sizes,
+            isAvailable: true,
+            imageURL: store[1].imageURL
+        )
+        wishlist.seedForCapture([moved, gone])
     }
     #endif
 }
 
 #Preview {
-    AccountView()
+    AccountView(client: FixtureStorefrontClient())
         .environment(WishlistStore(defaults: UserDefaults(suiteName: "preview") ?? .standard))
+        .environment(ShopStore(client: FixtureStorefrontClient(), isSampleCatalogue: true))
 }
