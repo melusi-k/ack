@@ -215,4 +215,239 @@ struct ProductDetailView: View {
     ///
     /// A photo fits inside a raised frame rather than filling it: a shoe cropped to fill a tall frame
     /// is cut off at both edges and cannot be recognised, which is worse than the bands a fit leaves.
-    /// The frame is capped in height so
+    /// The frame is capped in height so the title and price sit on screen with the photo instead of a
+    /// full screen of picture and nothing else. A product with more than one photo gets the page dots
+    /// the store's own gallery shows, and swipes between them.
+    private var imagery: some View {
+        let photos = shown.photoURLs
+
+        return ZStack {
+            BrandTokens.ColorRole.photoMat
+
+            if photos.isEmpty {
+                noImageNote
+            } else {
+                TabView(selection: $photoIndex) {
+                    ForEach(Array(photos.enumerated()), id: \.offset) { index, url in
+                        photo(url)
+                            .tag(index)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: photos.count > 1 ? .always : .never))
+                .indexViewStyle(.page(backgroundDisplayMode: .always))
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: Self.imageryHeight)
+        .clipped()
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .padding(.horizontal)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(photos.count > 1
+            ? "Product photo \(photoIndex + 1) of \(photos.count)"
+            : "Product photo")
+    }
+
+    /// One photo of the product, fitted into the frame rather than cropped to fill it.
+    private func photo(_ url: URL) -> some View {
+        AsyncImage(url: url) { phase in
+            switch phase {
+            case .success(let image):
+                image
+                    .resizable()
+                    .scaledToFit()
+            case .failure:
+                noImageNote
+            case .empty:
+                // The frame already carries the raised surface, so a photo that is still coming
+                // leaves it showing. A spinner here reads as a page that is stuck, and the product's
+                // words are already on screen beside it.
+                Color.clear
+            @unknown default:
+                noImageNote
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// One piece of the description, drawn at the break the store put in it: a heading is set apart
+    /// from the words around it, a list item carries its own dot, and a paragraph is its own block.
+    @ViewBuilder
+    private func descriptionBlock(_ block: ProductDescriptionBlock) -> some View {
+        switch block {
+        case .heading(let text):
+            Text(text)
+                .font(.headline)
+                .foregroundStyle(.primary)
+        case .paragraph(let text):
+            Text(text)
+        case .bullet(let text):
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("\u{2022}")
+                    .accessibilityHidden(true)
+                Text(text)
+            }
+        }
+    }
+
+    private var noImageNote: some View {
+        Text("No image from the store")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+    }
+
+    private var sizePicker: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Size")
+                .font(.headline)
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 8)], spacing: 8) {
+                ForEach(selection.sizes, id: \.self) { size in
+                    sizeButton(size)
+                }
+            }
+
+            if selection.unavailableSizes.isEmpty == false {
+                Text("Unavailable: \(selection.unavailableSizes.joined(separator: ", "))")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            #if DEBUG
+            // A capture launch photographs this line, so a shot of the sizes says what the store
+            // sent and what the page did with it. Debug builds only.
+            if ProcessInfo.processInfo.arguments.contains("-captureSizeChooser") {
+                Text("Capture note: store order \(shown.sizes.joined(separator: ", ")) · shown \(selection.sizes.joined(separator: ", ")) · available \(shown.availableSizes.joined(separator: ", "))")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("capture-size-note")
+            }
+            #endif
+        }
+        .padding(.horizontal)
+        .id("sizes")
+    }
+
+    private func sizeButton(_ size: String) -> some View {
+        let isAvailable = selection.unavailableSizes.contains(size) == false
+        let isSelected = selection.selectedSize == size
+
+        return Button {
+            selection.select(size: size)
+            addedToBag = false
+        } label: {
+            Text(size)
+                .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                .strikethrough(isAvailable == false)
+                // A size the store cannot sell keeps a readable weight: the strike-through says it
+                // is sold out, and the words stay legible so the shopper can still read which size.
+                .foregroundStyle(isAvailable ? BrandTokens.ColorRole.textPrimary : BrandTokens.ColorRole.textSecondary)
+                .frame(maxWidth: .infinity, minHeight: 40)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(isSelected ? AckTheme.accent.opacity(0.15) : BrandTokens.ColorRole.surfaceRaised)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(isSelected ? AckTheme.accent : Color.clear, lineWidth: 1.5)
+                )
+        }
+        .buttonStyle(.plain)
+        .disabled(isAvailable == false)
+        .accessibilityLabel(isAvailable ? "Size \(size)" : "Size \(size), unavailable")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    /// The bar pinned to the bottom of the page. It says what the button will do before it is
+    /// pressed: a size still to choose, a product the store has none of, or a bag to add to.
+    private func addBar(proxy: ScrollViewProxy) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                if selection.canAddToBag {
+                    addToBag()
+                } else {
+                    withAnimation { proxy.scrollTo("sizes", anchor: .center) }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    if selection.isSoldOut {
+                        Image(systemName: "xmark.circle")
+                    } else if addedToBag {
+                        Image(systemName: "checkmark")
+                    } else {
+                        Image(systemName: "bag.badge.plus")
+                    }
+                    Text(addBarTitle)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(selection.isSoldOut)
+            .accessibilityIdentifier("add-to-bag")
+
+            if let note = addBarNote {
+                Text(note)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            // What was added is in the bag, so the way there is offered rather than left to the
+            // shopper to find: the bag is a tab, and nothing on this page says which one.
+            if addedToBag, routing != nil {
+                Button("View bag") {
+                    routing?.show(.bag)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("view-bag")
+            }
+        }
+        .padding(.horizontal)
+        .padding(.top, 10)
+        .padding(.bottom, 10)
+        .background(BrandTokens.ColorRole.surface)
+        .overlay(alignment: .top) { Divider() }
+    }
+
+    private var addBarTitle: String {
+        if selection.isSoldOut { return "Out of stock" }
+        if selection.requiresSize, selection.selectedSize == nil { return "Choose a size" }
+        return addedToBag ? "Added to bag" : "Add to bag"
+    }
+
+    private var addBarNote: String? {
+        if selection.isSoldOut {
+            return "Every size is out of stock, so this product cannot be added to the bag."
+        }
+        if selection.requiresSize, selection.selectedSize == nil {
+            return "Choose a size to add this product to the bag."
+        }
+        if addedToBag {
+            let items = shop.bagCount
+            let count = items == 1 ? "1 item" : "\(items) items"
+            if let size = selection.selectedSize {
+                return "Size \(size) is in your bag. Your bag has \(count)."
+            }
+            return "This product is in your bag. Your bag has \(count)."
+        }
+        if let size = selection.selectedSize {
+            return "Adding size \(size)."
+        }
+        return nil
+    }
+
+    private func addToBag() {
+        guard selection.canAddToBag else { return }
+        shop.add(product, size: selection.selectedSize ?? QuickAdd.oneSize)
+        addedToBag = true
+    }
+}
+
+#Preview {
+    NavigationStack {
+        ProductDetailView(product: Product.fixtureCatalogue[0])
+            .environment(ShopStore())
+    }
+}
