@@ -10,6 +10,24 @@ struct SavedView: View {
     @Environment(WishlistStore.self) private var wishlist
     let client: any StorefrontClient
 
+    #if DEBUG
+    /// The card's frame and the heart's, measured so the capture can say where each one sits.
+    @State private var cardFrame: CGRect = .zero
+    @State private var heartFrame: CGRect = .zero
+
+    /// True when this launch is the capture that wants the numbers on screen.
+    private var showsFrames: Bool {
+        ProcessInfo.processInfo.arguments.contains("-captureSavedFrames")
+    }
+
+    private var frameReport: String {
+        func describe(_ rect: CGRect) -> String {
+            "x\(Int(rect.minX)) y\(Int(rect.minY)) \(Int(rect.width))x\(Int(rect.height))"
+        }
+        return "card \(describe(cardFrame)) · heart \(describe(heartFrame))"
+    }
+    #endif
+
     /// The grid's column rule: always two columns. An adaptive grid gives a single saved product one
     /// full-width column, which is the case a new shopper meets first; two fixed columns make one
     /// saved product a card the same size as any other.
@@ -43,19 +61,32 @@ struct SavedView: View {
                             .accessibilityIdentifier("saved-refresh-note")
                     }
 
+                    #if DEBUG
+                    if showsFrames {
+                        Text(frameReport)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal)
+                            .accessibilityIdentifier("saved-frames")
+                    }
+                    #endif
+
                     LazyVGrid(columns: columns, spacing: 20) {
                         ForEach(wishlist.products) { saved in
                             VStack(alignment: .leading, spacing: 6) {
                                 ZStack(alignment: .topTrailing) {
-                                    NavigationLink {
-                                        ProductDetailView(product: wishlist.current(saved) ?? saved)
-                                    } label: {
-                                        ProductCard(product: wishlist.current(saved) ?? saved)
-                                    }
-                                    .buttonStyle(.plain)
+                                    savedCard(saved)
 
                                     SaveHeartButton(product: saved)
                                         .padding(8)
+                                        .background(
+                                            GeometryReader { proxy in
+                                                Color.clear.preference(
+                                                    key: SavedHeartFrameKey.self,
+                                                    value: proxy.frame(in: .named("saved-grid"))
+                                                )
+                                            }
+                                        )
                                 }
 
                                 if wishlist.isMissingFromShop(saved) {
@@ -77,9 +108,90 @@ struct SavedView: View {
                 .padding(.vertical)
             }
         }
+        .coordinateSpace(name: "saved-grid")
+        #if DEBUG
+        .onPreferenceChange(SavedCardFrameKey.self) { frame in
+            cardFrame = frame
+        }
+        .onPreferenceChange(SavedHeartFrameKey.self) { frame in
+            heartFrame = frame
+        }
+        #endif
         .task { await wishlist.refresh(using: client) }
         .navigationTitle("Wishlist")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+extension SavedView {
+    /// One saved product: the photo in its own fixed frame with the heart drawn on that frame's
+    /// corner, then the title and the price. The photo box holds a 3:4 shape of its own, so it cannot
+    /// collapse to whatever the image happens to be and leave the heart floating above it.
+    @ViewBuilder
+    private func savedCard(_ saved: Product) -> some View {
+        let product = wishlist.current(saved) ?? saved
+        NavigationLink {
+            ProductDetailView(product: product)
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                savedPhoto(product)
+                Text(product.title)
+                    .font(.subheadline.weight(.medium))
+                    .lineLimit(2)
+                Text(Money.zar(product.price))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .background(
+                GeometryReader { proxy in
+                    Color.clear.preference(
+                        key: SavedCardFrameKey.self,
+                        value: proxy.frame(in: .named("saved-grid"))
+                    )
+                }
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// The photo box: a 3:4 frame with the raised surface behind it, filled by the store's image.
+    private func savedPhoto(_ product: Product) -> some View {
+        Color.clear
+            .aspectRatio(3.0 / 4.0, contentMode: .fit)
+            .overlay {
+                if let imageURL = product.imageURL {
+                    AsyncImage(url: imageURL) { image in
+                        image
+                            .resizable()
+                            .scaledToFill()
+                    } placeholder: {
+                        EmptyView()
+                    }
+                } else {
+                    Image(systemName: "photo")
+                        .font(.title2)
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .background(BrandTokens.ColorRole.surfaceRaised)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+/// The frames the capture needs to settle where the heart sits, in the grid's own coordinates. These
+/// carry no words, so they are harmless in a release build.
+private struct SavedCardFrameKey: PreferenceKey {
+    static var defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        if value == .zero { value = nextValue() }
+    }
+}
+
+private struct SavedHeartFrameKey: PreferenceKey {
+    static var defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        if value == .zero { value = nextValue() }
     }
 }
 
