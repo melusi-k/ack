@@ -252,7 +252,10 @@ struct ProductDetailView: View {
             case .failure:
                 noImageNote
             case .empty:
-                ProgressView()
+                // The frame already carries the raised surface, so a photo that is still coming
+                // leaves it showing. A spinner here reads as a page that is stuck, and the product's
+                // words are already on screen beside it.
+                Color.clear
             @unknown default:
                 noImageNote
             }
