@@ -58,7 +58,7 @@ jobs:
 
       - name: What the compiler is told
         run: |
-          set -uo pipefail
+          set +e -o pipefail
           SUMMARY="$GITHUB_STEP_SUMMARY"
           failed=0
           {
@@ -68,7 +68,7 @@ jobs:
             echo "| --- | --- |"
           } >> "$SUMMARY"
           for cfg in Debug Release; do
-            line="$(xcodebuild -project ack.xcodeproj -scheme Ack -configuration "$cfg" -showBuildSettings 2>/dev/null | grep -E '^ *SWIFT_ACTIVE_COMPILATION_CONDITIONS' | head -1 | sed 's/^ *//')"
+            line="$(xcodebuild -project ack.xcodeproj -scheme Ack -configuration "$cfg" -showBuildSettings 2>/dev/null | grep -E '^ *SWIFT_ACTIVE_COMPILATION_CONDITIONS' | head -1 | sed 's/^ *//' || true)"
             [ -z "$line" ] && line="SWIFT_ACTIVE_COMPILATION_CONDITIONS = (not set)"
             echo "| $cfg | \`$line\` |" >> "$SUMMARY"
             case "$cfg" in
@@ -94,7 +94,7 @@ jobs:
 
       - name: Look in both app bundles
         run: |
-          set -uo pipefail
+          set +e -o pipefail
           SUMMARY="$GITHUB_STEP_SUMMARY"
           RELEASE_APP="$(find "$RUNNER_TEMP/dd-release" -name 'Ack.app' -type d | head -1)"
           DEBUG_APP="$(find "$RUNNER_TEMP/dd-debug" -name 'Ack.app' -type d | head -1)"
