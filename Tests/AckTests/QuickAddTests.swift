@@ -61,6 +61,29 @@ struct QuickAddTests {
         #expect(QuickAdd.forProduct(shirt) == .chooseSize(["M"]))
     }
 
+    @Test func theSizeChoiceShowsEverySizeTheStoreListsAndMarksTheOnesItCannotSell() {
+        let shirt = product(
+            sizes: ["10-11 YRS", "7-8 YRS", "8-9 YRS"],
+            variants: [
+                variant("10-11 YRS", available: false, count: 0),
+                variant("7-8 YRS"),
+                variant("8-9 YRS")
+            ]
+        )
+
+        let choices = QuickAdd.choices(for: shirt)
+
+        // Reading order, and the size the store cannot sell is still in the list.
+        #expect(choices.map(\.size) == ["7-8 YRS", "8-9 YRS", "10-11 YRS"])
+        #expect(choices.map(\.isAvailable) == [true, true, false])
+    }
+
+    @Test func theSizeChoiceOffersNothingForAProductWithNothingToChoose() {
+        let bag = product(sizes: [], variants: [])
+
+        #expect(QuickAdd.choices(for: bag).isEmpty)
+    }
+
     @Test func aProductWithNoStockOffersNoQuickAdd() {
         let shirt = product(
             sizes: ["S", "M"],
