@@ -1,0 +1,88 @@
+name: Release build carries no debug lines
+
+# Builds the app in Release, then looks for the debug lines a capture shows under the results and in
+# the bag. The same strings must be present in a Debug build, or the check proves nothing: that is
+# the control at the end.
+
+on:
+  push:
+    branches:
+      - m/33-release-debug-check
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-check:
+    name: release-check
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build Release for the simulator
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project ack.xcodeproj \
+            -scheme Ack \
+            -configuration Release \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd-release" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Look for the debug lines in the Release binary
+        run: |
+          set -euo pipefail
+          APP="$(find "$RUNNER_TEMP/dd-release" -name 'Ack.app' -type d | head -1)"
+          BIN="$APP/Ack"
+          echo "Release binary: $BIN"
+          ls -l "$BIN"
+          found=0
+          while IFS= read -r phrase; do
+            if strings -a "$BIN" | grep -F -q -- "$phrase"; then
+              echo "FOUND IN RELEASE: $phrase"
+              strings -a "$BIN" | grep -F -- "$phrase" | head -5
+              found=1
+            else
+              echo "absent from release: $phrase"
+            fi
+          done <<'PHRASES'
+          Debug:
+          page budget ran out
+          asked the store for
+          Live check:
+          asked the shop about
+          PHRASES
+          if [ "$found" -ne 0 ]; then
+            echo "A debug line is in the Release binary."
+            exit 1
+          fi
+          echo "No debug line is in the Release binary."
+
+      - name: Build Debug for the control
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project ack.xcodeproj \
+            -scheme Ack \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd-debug" \
+            CODE_SIGNING_ALLOWED=NO
+          DBG="$(find "$RUNNER_TEMP/dd-debug" -name 'Ack.app' -type d | head -1)/Ack"
+          echo "Debug binary: $DBG"
+          if strings -a "$DBG" | grep -F -q -- "Debug:"; then
+            echo "control ok: the Debug build carries the line the Release build does not."
+          else
+            echo "control failed: the Debug build does not carry the line either, so the check proves nothing."
+            exit 1
+          fi
