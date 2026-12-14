@@ -358,28 +358,49 @@ private struct BagLineRow: View {
     @Environment(ShopStore.self) private var shop
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            NavigationLink(value: ShopRoute.product(line.product)) {
-                HStack(alignment: .center, spacing: 12) {
-                    thumbnail
-                    summary
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 12) {
+                NavigationLink(value: ShopRoute.product(line.product)) {
+                    HStack(alignment: .center, spacing: 12) {
+                        thumbnail
+                        summary
+                    }
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("bag-line-open")
+                .accessibilityLabel("Open \(line.product.title), size \(line.size)")
+                Spacer()
+                Stepper(
+                    "Quantity",
+                    value: Binding(
+                        get: { line.quantity },
+                        set: { shop.setQuantity($0, for: line.id) }
+                    ),
+                    in: 0...quantityCeiling
+                )
+                .labelsHidden()
+                .disabled(shop.isMissingFromShop(line))
+                .accessibilityLabel("Quantity for \(line.product.title), size \(line.size)")
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("bag-line-open")
-            .accessibilityLabel("Open \(line.product.title), size \(line.size)")
-            Spacer()
-            Stepper(
-                "Quantity",
-                value: Binding(
-                    get: { line.quantity },
-                    set: { shop.setQuantity($0, for: line.id) }
-                ),
-                in: 0...quantityCeiling
-            )
-            .labelsHidden()
-            .disabled(shop.isMissingFromShop(line))
-            .accessibilityLabel("Quantity for \(line.product.title), size \(line.size)")
+            saveForLaterButton
+        }
+    }
+
+    /// The visible "Save for later" action. It sits under the whole line rather than inside the
+    /// text column, so the words stay on one line with the heart beside them: squeezed into the
+    /// narrow column the capsule wrapped them onto two lines, which reads as cramped.
+    private var saveForLaterButton: some View {
+        HStack(spacing: 0) {
+            Button {
+                onSaveForLater()
+            } label: {
+                Label("Save for later", systemImage: "heart")
+                    .font(.caption)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .accessibilityIdentifier("bag-save-for-later")
+            Spacer(minLength: 0)
         }
     }
 
@@ -396,15 +417,6 @@ private struct BagLineRow: View {
             status
             Text(Money.zar(line.lineTotal))
                 .font(.subheadline)
-            Button {
-                onSaveForLater()
-            } label: {
-                Label("Save for later", systemImage: "heart")
-                    .font(.caption)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .accessibilityIdentifier("bag-save-for-later")
         }
         // The title gets the width and the quantity control takes its own: a status word must never
         // take a column out of the title, and a title must never be cut to "…" to make room for it.
