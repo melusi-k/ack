@@ -218,6 +218,14 @@ final class ShopStore {
     // MARK: - Catalogue
 
     func loadCatalogue() async {
+        #if DEBUG
+        // A capture of the loading sentence: the shop holds its loading state instead of answering,
+        // so the words a shopper waits on can be photographed. Debug builds only.
+        if ProcessInfo.processInfo.arguments.contains("-captureShopLoading") {
+            catalogueState = .loading
+            return
+        }
+        #endif
         guard let client else {
             catalogueState = .loaded
             #if DEBUG
