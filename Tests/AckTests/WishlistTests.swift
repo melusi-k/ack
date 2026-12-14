@@ -166,6 +166,45 @@ struct WishlistTests {
         #expect(wishlist.hasRefreshed == false)
     }
 
+    // MARK: - Saving from the bag
+
+    @Test @MainActor func savingForLaterAddsWithoutTogglingOff() {
+        let wishlist = WishlistStore(defaults: Self.defaults())
+
+        #expect(wishlist.add(Self.product(id: "a")) == true)
+        #expect(wishlist.count == 1)
+        // Saving the same product again must not take it off the list, which is what the heart does.
+        #expect(wishlist.add(Self.product(id: "a")) == true)
+        #expect(wishlist.count == 1)
+        #expect(wishlist.contains(Self.product(id: "a")))
+    }
+
+    @Test @MainActor func undoingAMovePutsTheLineBackAsItWas() {
+        let store = ShopStore(products: [])
+        let line = BagLine(product: Self.product(id: "a"), size: "M", quantity: 2, stockLimit: 5)
+
+        store.restore(line)
+
+        #expect(store.bag.count == 1)
+        #expect(store.bag.first?.quantity == 2)
+        #expect(store.bag.first?.stockLimit == 5)
+    }
+
+    @Test func oneSavedItemIsACardLikeAnyOther() {
+        // The saved grid's rule, not its pixels: a maximum as well as a minimum, so the single saved
+        // product a new shopper meets first is a card and not a full-width banner. The pixels are
+        // checked on the capture shot.
+        // Two fixed columns, so one saved product is half the screen like any other card rather
+        // than a full-width banner. The pixels are checked on the capture shot.
+        #expect(SavedView.columns.count == 2)
+        for column in SavedView.columns {
+            guard case .flexible = column.size else {
+                Issue.record("the saved grid is not two flexible columns")
+                return
+            }
+        }
+    }
+
     // MARK: - Fixtures
 
     private static func defaults() -> UserDefaults {

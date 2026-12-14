@@ -45,6 +45,16 @@ final class WishlistStore {
         return true
     }
 
+    /// Saves a product without toggling, for the bag's "save for later": a product already on the
+    /// list stays saved rather than being taken off it. Returns false when the list could not be
+    /// written, so the caller can keep what it has instead of losing it.
+    @discardableResult
+    func add(_ product: Product) -> Bool {
+        if contains(product) { return true }
+        products.insert(product, at: 0)
+        return save()
+    }
+
     func remove(_ product: Product) {
         products.removeAll { $0.id == product.id }
         save()
@@ -131,8 +141,10 @@ final class WishlistStore {
         products = decoded
     }
 
-    private func save() {
-        guard let data = try? JSONEncoder().encode(products) else { return }
+    @discardableResult
+    private func save() -> Bool {
+        guard let data = try? JSONEncoder().encode(products) else { return false }
         defaults.set(data, forKey: key)
+        return true
     }
 }

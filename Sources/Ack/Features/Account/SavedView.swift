@@ -10,7 +10,14 @@ struct SavedView: View {
     @Environment(WishlistStore.self) private var wishlist
     let client: any StorefrontClient
 
-    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 16)]
+    /// The grid's column rule: always two columns. An adaptive grid gives a single saved product one
+    /// full-width column, which is the case a new shopper meets first; two fixed columns make one
+    /// saved product a card the same size as any other.
+    static let columns = [
+        GridItem(.flexible(), spacing: 16),
+        GridItem(.flexible(), spacing: 16)
+    ]
+    private var columns: [GridItem] { Self.columns }
 
     var body: some View {
         ScrollView {

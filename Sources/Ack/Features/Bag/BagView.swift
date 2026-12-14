@@ -3,10 +3,17 @@ import ShopifyCheckoutKit
 
 struct BagView: View {
     @Environment(ShopStore.self) private var shop
+    @Environment(WishlistStore.self) private var wishlist
     /// Taps on the Bag tab while it is already showing.
     @Environment(TabReselection.self) private var reselection
 
     @State private var isPresentingCheckout = false
+    /// The line the shopper just moved to the wishlist, so the confirmation can offer the way back.
+    @State private var movedLine: BagLine?
+    /// True when that product was already on the wishlist, so undoing does not take it off again.
+    @State private var movedWasAlreadySaved = false
+    /// What to say when the wishlist would not take the line, so the shopper knows why it stayed.
+    @State private var moveFailure: String?
     /// Measured height of the checkout bar, so the list can end above it.
     @State private var checkoutBarHeight: CGFloat = 0
     @State private var checkoutFailure: String?
@@ -37,12 +44,38 @@ struct BagView: View {
                             ForEach(shop.bag) { line in
                                 BagLineRow(line: line)
                                     .id(line.id)
+                                    .swipeActions(edge: .leading) {
+                                        Button {
+                                            moveToWishlist(line)
+                                        } label: {
+                                            Label("Save for later", systemImage: "heart")
+                                        }
+                                        .accessibilityIdentifier("bag-save-for-later")
+                                    }
                             }
                             .onDelete(perform: delete)
                         } header: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(lineCountLabel)
                                     .id(TabTop.marker)
+                                if let movedLine {
+                                    HStack(spacing: 8) {
+                                        Text("Saved to your wishlist.")
+                                        Button("Undo") { undoMove(movedLine) }
+                                            .accessibilityIdentifier("bag-undo-save-for-later")
+                                    }
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .textCase(nil)
+                                    .accessibilityIdentifier("bag-moved-to-wishlist")
+                                }
+                                if let moveFailure {
+                                    Text(moveFailure)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .textCase(nil)
+                                        .accessibilityIdentifier("bag-move-failed")
+                                }
                                 #if DEBUG
                                 // The capture workflow photographs these lines. They sit above the
                                 // lines, not in the footer, so a long bag cannot push them off screen.
@@ -117,6 +150,11 @@ struct BagView: View {
                 guard ProcessInfo.processInfo.arguments.contains("-captureCheckout") else { return }
                 try? await Task.sleep(for: .seconds(4))
                 if shop.canStartCheckout { isPresentingCheckout = true }
+                #endif
+            }
+            .task {
+                #if DEBUG
+                await moveFirstLineForCapture()
                 #endif
             }
             .task {
@@ -272,6 +310,47 @@ struct BagView: View {
         return "\(which) out of stock, so the bag cannot be handed to a checkout until \(count == 1 ? "it is" : "they are") removed."
     }
 
+    /// Moves a bag line to the wishlist in one action. The line only leaves the bag once the list
+    /// has taken it: if the wishlist cannot be written the line stays and the bag says why, rather
+    /// than a line being taken out and lost. The way back is the Undo beside the confirmation.
+    private func moveToWishlist(_ line: BagLine) {
+        movedWasAlreadySaved = wishlist.contains(line.product)
+        guard wishlist.add(line.product) else {
+            moveFailure = "Your wishlist could not be saved on this phone, so the line is still in your bag."
+            return
+        }
+        shop.remove(lineIDs: [line.id])
+        moveFailure = nil
+        movedLine = line
+    }
+
+    /// Puts the line back in the bag and takes the save off, unless the shopper already had it saved
+    /// before the move.
+    private func undoMove(_ line: BagLine) {
+        shop.restore(line)
+        if movedWasAlreadySaved == false {
+            wishlist.remove(line.product)
+        }
+        movedLine = nil
+    }
+
+    #if DEBUG
+    /// A hook for capturing the move to the wishlist on CI: launched with
+    /// `-captureBagMoveToWishlist`, the bag moves its first line once it has drawn, so the shot
+    /// carries the confirmation and the line gone from the bag. Debug builds only.
+    private func moveFirstLineForCapture() async {
+        guard ProcessInfo.processInfo.arguments.contains("-captureBagMoveToWishlist") else { return }
+        // The bag may still be filling from the store, so wait for a line rather than moving nothing.
+        var attempts = 0
+        while shop.bag.isEmpty, attempts < 30 {
+            try? await Task.sleep(for: .seconds(1))
+            attempts += 1
+        }
+        guard let line = shop.bag.first else { return }
+        moveToWishlist(line)
+    }
+    #endif
+
     private func delete(at offsets: IndexSet) {
         let ids = Set(offsets.map { shop.bag[$0].id })
         shop.remove(lineIDs: ids)
@@ -313,31 +392,47 @@ private struct BagLineRow: View {
     /// is the tap target that opens the product, while the quantity control stays its own control.
     private var summary: some View {
         VStack(alignment: .leading, spacing: 4) {
-                Text(line.product.title)
-                HStack(spacing: 6) {
-                    Text(line.size)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if shop.isMissingFromShop(line) {
-                        // The shop no longer has this product at all. Saying so is the difference
-                        // between a bag that looks broken and one that explains itself.
-                        Label("No longer in the shop", systemImage: "xmark.circle.fill")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                    } else if line.isOutOfStock {
-                        // Words rather than colour: the brand accent is green, which would read as
-                        // good news on a line that cannot be bought.
-                        Label("Out of stock", systemImage: "exclamationmark.circle.fill")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                    } else if let limit = line.quantityLimit, limit > 0, limit <= 5 {
-                        Text(limit == 1 ? "1 left" : "\(limit) left")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Text(Money.zar(line.lineTotal))
-                    .font(.subheadline)
+            Text(line.product.title)
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(line.size)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            status
+            Text(Money.zar(line.lineTotal))
+                .font(.subheadline)
+        }
+        // The title gets the width and the quantity control takes its own: a status word must never
+        // take a column out of the title, and a title must never be cut to "…" to make room for it.
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .layoutPriority(1)
+    }
+
+    /// What the line's stock is, on its own line under the size, so it can never squeeze the title
+    /// or break a word in half.
+    @ViewBuilder
+    private var status: some View {
+        if shop.isMissingFromShop(line) {
+            // The shop no longer has this product at all. Saying so is the difference between a bag
+            // that looks broken and one that explains itself.
+            Label("No longer in the shop", systemImage: "xmark.circle.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+        } else if line.isOutOfStock {
+            // Words rather than colour: the brand accent is green, which would read as good news on
+            // a line that cannot be bought.
+            Label("Out of stock", systemImage: "exclamationmark.circle.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+        } else if let limit = line.quantityLimit, limit > 0, limit <= 5 {
+            Text(limit == 1 ? "1 left" : "\(limit) left")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
         }
     }
 
