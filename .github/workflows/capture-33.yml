@@ -1,8 +1,9 @@
 name: Capture the pill audit
 
-# Three shots of the product page reached from a bag line: the page as it opens on the store's first
-# photo, the same page turned to the store's second photo, and the same page scrolled to the
-# description. Written to the shots-25 branch so the branch under test is not touched.
+# Two shots of the pill audit: the top of the list and its end. Every handle the pill row and its
+# subcategory row ask the store for is on one of the two, with the store's answer beside it, so a
+# handle that opens nothing is visible rather than summarised. Written to the shots-25 branch so the
+# branch under test is not touched.
 
 on:
   push:
