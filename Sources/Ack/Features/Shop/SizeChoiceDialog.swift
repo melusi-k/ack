@@ -62,6 +62,12 @@ struct SizeChoiceDialog: View {
         .padding(.vertical, 16)
     }
 
+    /// How tall the rows are: every row and the line under it, up to the height of a card that
+    /// scrolls. A short list gets a short dialog rather than three sizes over an empty half.
+    private var rowsHeight: CGFloat {
+        min(CGFloat(choices.count) * 49 + 1, 360)
+    }
+
     private var rows: some View {
         ScrollView {
             VStack(spacing: 0) {
@@ -75,7 +81,7 @@ struct SizeChoiceDialog: View {
                 }
             }
         }
-        .frame(maxHeight: 360)
+        .frame(height: rowsHeight)
     }
 
     private func row(_ choice: QuickAdd.Choice) -> some View {
