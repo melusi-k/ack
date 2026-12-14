@@ -120,7 +120,8 @@ jobs:
           shoot_pair "size-picker" 45 -captureMixedStockProduct -captureScrollSizes -captureSelectFirstSize -captureSizeChooser
 
           # The sheet the grid opens when a card's Add needs a size, on a product with mixed stock.
-          shoot_pair "quick-add-sheet" 50 -captureTab shop -captureQuickAddSize -captureQuickAddSizeMixed
+          # The grid is a department screen, not the home feed, so the department is opened first.
+          shoot_pair "quick-add-sheet" 50 -captureTab shop -captureDepartment women -captureQuickAddSize -captureQuickAddSizeMixed
 
           xcrun simctl ui "$SIM" appearance light
 
