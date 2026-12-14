@@ -40,9 +40,31 @@ enum QuickAdd: Equatable {
         return false
     }
 
-    /// The sizes to put to the shopper, or none when this product has nothing to choose.
+    /// The sizes that can be bought now, or none when this product has nothing to choose.
     var sizeChoices: [String] {
         if case let .chooseSize(sizes) = self { return sizes }
         return []
+    }
+
+    /// One size as the sheet shows it: the size itself, and whether the store can sell it.
+    struct Choice: Equatable, Identifiable {
+        let size: String
+        let isAvailable: Bool
+
+        var id: String { size }
+    }
+
+    /// Every size to put to the shopper, in the order a shopper reads them, each saying whether the
+    /// store can sell it.
+    ///
+    /// The sheet lists every size the store knows about rather than only the buyable ones: a size
+    /// that is missing from the list says nothing about why it is missing, so a shopper cannot tell
+    /// a size that sold out from one the shop never made.
+    static func choices(for product: Product) -> [Choice] {
+        guard product.requiresSize else { return [] }
+        let buyable = Set(product.availableSizes)
+        var seen = Set<String>()
+        let ordered = SizeOrder.sorted(product.sizes).filter { seen.insert($0).inserted }
+        return ordered.map { Choice(size: $0, isAvailable: buyable.contains($0)) }
     }
 }
