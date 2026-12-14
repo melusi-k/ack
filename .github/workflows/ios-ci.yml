@@ -92,12 +92,26 @@ jobs:
 
       - name: Build and run unit and UI tests
         run: |
+          # The output is kept as well as shown, so the counts below survive the log viewer being
+          # down. pipefail keeps xcodebuild's exit code as the step's.
+          set -o pipefail
           xcodebuild test-without-building \
             -project ack.xcodeproj \
             -scheme Ack \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
             -resultBundlePath "$RUNNER_TEMP/AckTests.xcresult" \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/AckTests.log"
+
+      - name: Put the test counts on the run page
+        if: always()
+        run: |
+          {
+            echo "## Test counts"
+            echo ""
+            grep -E 'Test run with .* passed|Executed [0-9]+ tests?, with [0-9]+ failures?' "$RUNNER_TEMP/AckTests.log" \
+              | sed -e 's/^[[:space:]]*//' -e 's/^/- /' \
+              || echo "- no count line was found in the log"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload test results
         if: always()
