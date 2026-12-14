@@ -222,6 +222,10 @@ final class ShopStore {
         // A capture of the loading sentence: the shop holds its loading state instead of answering,
         // so the words a shopper waits on can be photographed. Debug builds only.
         if ProcessInfo.processInfo.arguments.contains("-captureShopLoading") {
+            // The bundled sample would otherwise fill the grid before the store answers, and the
+            // loading sentence only draws while there is nothing to show. Clearing it leaves the
+            // shot as the words a shopper reads while the shop's first page is still coming.
+            products = []
             catalogueState = .loading
             return
         }
