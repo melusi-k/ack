@@ -182,14 +182,14 @@ extension SavedView {
 /// The frames the capture needs to settle where the heart sits, in the grid's own coordinates. These
 /// carry no words, so they are harmless in a release build.
 private struct SavedCardFrameKey: PreferenceKey {
-    static var defaultValue: CGRect = .zero
+    static let defaultValue: CGRect = .zero
     static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
         if value == .zero { value = nextValue() }
     }
 }
 
 private struct SavedHeartFrameKey: PreferenceKey {
-    static var defaultValue: CGRect = .zero
+    static let defaultValue: CGRect = .zero
     static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
         if value == .zero { value = nextValue() }
     }
