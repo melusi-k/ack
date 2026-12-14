@@ -1,8 +1,14 @@
 import SwiftUI
 
 /// The saved products: the wishlist grid, on this phone.
+///
+/// The list is drawn from what was saved, and checked against the shop when it opens: a price that
+/// moved is reported beside the price it was saved at, a product the shop no longer has is marked
+/// and kept, and a shop that cannot be reached leaves the list as it was with a line saying which
+/// prices these are.
 struct SavedView: View {
     @Environment(WishlistStore.self) private var wishlist
+    let client: any StorefrontClient
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 16)]
 
@@ -22,18 +28,41 @@ struct SavedView: View {
                         .foregroundStyle(.secondary)
                         .padding(.horizontal)
 
-                    LazyVGrid(columns: columns, spacing: 20) {
-                        ForEach(wishlist.products) { product in
-                            ZStack(alignment: .topTrailing) {
-                                NavigationLink {
-                                    ProductDetailView(product: product)
-                                } label: {
-                                    ProductCard(product: product)
-                                }
-                                .buttonStyle(.plain)
+                    if let note = wishlist.refreshNote {
+                        Text(note)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal)
+                            .accessibilityIdentifier("saved-refresh-note")
+                    }
 
-                                SaveHeartButton(product: product)
-                                    .padding(8)
+                    LazyVGrid(columns: columns, spacing: 20) {
+                        ForEach(wishlist.products) { saved in
+                            let product = wishlist.current(saved) ?? saved
+                            VStack(alignment: .leading, spacing: 6) {
+                                ZStack(alignment: .topTrailing) {
+                                    NavigationLink {
+                                        ProductDetailView(product: product)
+                                    } label: {
+                                        ProductCard(product: product)
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    SaveHeartButton(product: saved)
+                                        .padding(8)
+                                }
+
+                                if wishlist.isMissingFromShop(saved) {
+                                    Text("No longer in the shop")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .accessibilityIdentifier("saved-missing-\(saved.id)")
+                                } else if let priceNote = wishlist.priceNote(for: saved) {
+                                    Text(priceNote)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .accessibilityIdentifier("saved-price-note-\(saved.id)")
+                                }
                             }
                         }
                     }
@@ -42,6 +71,7 @@ struct SavedView: View {
                 .padding(.vertical)
             }
         }
+        .task { await wishlist.refresh(using: client) }
         .navigationTitle("Wishlist")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -49,7 +79,7 @@ struct SavedView: View {
 
 #Preview {
     NavigationStack {
-        SavedView()
+        SavedView(client: FixtureStorefrontClient())
             .environment(WishlistStore(defaults: UserDefaults(suiteName: "preview") ?? .standard))
     }
 }
