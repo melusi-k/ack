@@ -42,16 +42,8 @@ struct BagView: View {
                     List {
                         Section {
                             ForEach(shop.bag) { line in
-                                BagLineRow(line: line)
+                                BagLineRow(line: line, onSaveForLater: { moveToWishlist(line) })
                                     .id(line.id)
-                                    .swipeActions(edge: .leading) {
-                                        Button {
-                                            moveToWishlist(line)
-                                        } label: {
-                                            Label("Save for later", systemImage: "heart")
-                                        }
-                                        .accessibilityIdentifier("bag-save-for-later")
-                                    }
                             }
                             .onDelete(perform: delete)
                         } header: {
@@ -359,6 +351,9 @@ struct BagView: View {
 
 private struct BagLineRow: View {
     let line: BagLine
+    /// What the visible "Save for later" button does. A tap, not a hidden swipe: a gesture a shopper
+    /// has to know about is not simple.
+    let onSaveForLater: () -> Void
 
     @Environment(ShopStore.self) private var shop
 
@@ -401,6 +396,15 @@ private struct BagLineRow: View {
             status
             Text(Money.zar(line.lineTotal))
                 .font(.subheadline)
+            Button {
+                onSaveForLater()
+            } label: {
+                Label("Save for later", systemImage: "heart")
+                    .font(.caption)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .accessibilityIdentifier("bag-save-for-later")
         }
         // The title gets the width and the quantity control takes its own: a status word must never
         // take a column out of the title, and a title must never be cut to "…" to make room for it.
