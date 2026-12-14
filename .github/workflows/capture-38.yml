@@ -109,6 +109,10 @@ jobs:
           # keeps its stepper.
           shoot "bag-quantity" 60 -captureBag
 
+          # The same bag with the line that cannot be bought taken out by the visible Remove: the
+          # header carries "Removed from your bag." with the Undo beside it.
+          shoot "bag-remove-undo" 60 -captureBag -captureBagRemove
+
           # A department grid with the catalogue held on its loading state, so the sentence is what
           # the shopper reads while the shop answers.
           shoot "shop-loading" 30 -captureShopLoading -captureDepartment women
