@@ -782,6 +782,18 @@ final class ShopStore {
         saveBag()
     }
 
+    /// Puts a line back in the bag exactly as it was, for undoing a move to the wishlist. Unlike
+    /// `add`, it does not bump a quantity or cap against stock: it is the line the shopper had.
+    func restore(_ line: BagLine) {
+        if let index = bag.firstIndex(where: { $0.product.id == line.product.id && $0.size == line.size }) {
+            bag[index].quantity += line.quantity
+        } else {
+            bag.append(line)
+        }
+        bagNotice = nil
+        saveBag()
+    }
+
     func setQuantity(_ quantity: Int, for lineID: BagLine.ID) {
         guard let index = bag.firstIndex(where: { $0.id == lineID }) else { return }
         if quantity <= 0 {
