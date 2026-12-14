@@ -63,7 +63,7 @@ struct SearchCategoryTests {
 
     @Test func clearingTheCategoryBringsTheOtherProductsBack() async {
         let store = shop()
-        store.filter.collectionHandle = "men"
+        store.filter.collectionHandle = "mens"
         await store.search()
         #expect(store.searchResults.map(\.id) == ["2"])
 
@@ -97,26 +97,33 @@ private struct CollectionThatCannotSearch: StorefrontClient {
     func collections(first: Int) async throws -> [StorefrontCollection] { [] }
 
     func products(inCollection handle: String?, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage {
-        page(catalogue.filter { $0.collectionHandles.contains(handle ?? "") })
+        page(catalogue.filter { $0.collectionHandles.contains(handle ?? "") }, after: after)
     }
 
     func searchProducts(text: String, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage {
-        // Deliberately ignores `text`: this connection cannot carry it.
-        page(catalogue.filter { product in
-            guard let handle = filter.collectionHandle else { return true }
-            return product.collectionHandles.contains(handle)
-        })
+        // Deliberately ignores `text`: this connection cannot carry it. It does page, because a
+        // shopper scrolling further is a different request from the one before it.
+        page(
+            catalogue.filter { product in
+                guard let handle = filter.collectionHandle else { return true }
+                return product.collectionHandles.contains(handle)
+            },
+            after: after
+        )
     }
 
     func products(ids: [String]) async throws -> [Product] { catalogue.filter { ids.contains($0.id) } }
 
-    private func page(_ matching: [Product]) -> ProductPage {
-        let limit = min(pageSize, matching.count)
-        let slice = Array(matching.prefix(limit))
+    private func page(_ matching: [Product], after: String?) -> ProductPage {
+        let start = after.flatMap(Int.init) ?? 0
+        guard start < matching.count else { return .empty }
+        let limit = min(pageSize, matching.count - start)
+        let slice = Array(matching[start..<(start + limit)])
+        let next = start + limit
         return ProductPage(
             products: slice,
-            hasNextPage: matching.count > limit,
-            endCursor: matching.count > limit ? "next" : nil
+            hasNextPage: next < matching.count,
+            endCursor: next < matching.count ? String(next) : nil
         )
     }
 }
