@@ -1,0 +1,104 @@
+name: Release build carries no debug lines
+
+# Builds the app in Release, then looks in the built binary for the lines a capture shows under the
+# results and in the bag. A byte search, not `strings`: the first attempt used `strings`, found
+# nothing even in a Debug build, and so proved nothing. The control phrases at the top must be found
+# in both builds, or the check fails rather than passing on a search that never worked.
+
+on:
+  push:
+    branches:
+      - m/33-release-debug-check
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-check:
+    name: release-check
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build Release for the simulator
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project ack.xcodeproj \
+            -scheme Ack \
+            -configuration Release \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd-release" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Build Debug for the control
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project ack.xcodeproj \
+            -scheme Ack \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd-debug" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Look in both binaries
+        run: |
+          set -euo pipefail
+          RELEASE="$(find "$RUNNER_TEMP/dd-release" -name 'Ack.app' -type d | head -1)/Ack"
+          DEBUG="$(find "$RUNNER_TEMP/dd-debug" -name 'Ack.app' -type d | head -1)/Ack"
+          echo "Release binary: $RELEASE"
+          echo "Debug binary:   $DEBUG"
+          ls -l "$RELEASE" "$DEBUG"
+          count() { grep -a -c -F -- "$2" "$1" || true; }
+
+          failed=0
+          echo "--- control: a string a shopper sees, which must be in both builds"
+          for phrase in "Add to bag" "Choose a size"; do
+            r="$(count "$RELEASE" "$phrase")"
+            d="$(count "$DEBUG" "$phrase")"
+            echo "  \"$phrase\": release $r, debug $d"
+            if [ "$r" -lt 1 ] || [ "$d" -lt 1 ]; then
+              echo "  control failed: the search cannot see a string that is certainly there."
+              failed=1
+            fi
+          done
+
+          echo "--- control: the debug line must be in the Debug build"
+          d="$(count "$DEBUG" "Debug:")"
+          echo "  \"Debug:\": debug $d"
+          if [ "$d" -lt 1 ]; then
+            echo "  control failed: the Debug build does not carry the debug line either."
+            failed=1
+          fi
+
+          echo "--- the check: no debug line in the Release build"
+          while IFS= read -r phrase; do
+            r="$(count "$RELEASE" "$phrase")"
+            echo "  \"$phrase\": release $r"
+            if [ "$r" -ne 0 ]; then
+              echo "  FOUND IN RELEASE"
+              failed=1
+            fi
+          done <<'PHRASES'
+          Debug:
+          page budget ran out
+          asked the store for
+          Live check:
+          asked the shop about
+          PHRASES
+
+          if [ "$failed" -ne 0 ]; then
+            echo "The check did not pass."
+            exit 1
+          fi
+          echo "Every control passed and no debug line is in the Release binary."
