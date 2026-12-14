@@ -78,6 +78,11 @@ enum BrandTokens {
         static let sale = adaptive(light: Palette.sale, dark: Palette.darkSale)
         /// A text field or an input surface.
         static let field = adaptive(light: Palette.field, dark: Palette.darkSurfaceRaised)
+        /// The mat behind a product photo. The store shoots its photography on white, so the mat
+        /// stays light in both appearances: a dark mat turns a white photo into a white slab.
+        static let photoMat = Palette.paperSecondary
+        /// The veil behind a dialog that sits over the page.
+        static let scrim = adaptive(light: Palette.ink.opacity(0.45), dark: Palette.ink.opacity(0.6))
     }
 
 
