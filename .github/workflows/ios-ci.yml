@@ -346,6 +346,9 @@ jobs:
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
 
       - name: Package unsigned IPA for Sideloadly
+        env:
+          # The build file is named after the release it will be attached to: ack-v0.1.<run>.ipa.
+          BUILD_NAME: ack-v${{ steps.version.outputs.marketing_version }}
         run: |
           APP_PATH="$RUNNER_TEMP/ack.xcarchive/Products/Applications/Ack.app"
           test -d "$APP_PATH"
@@ -355,8 +358,8 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$OUTPUT_DIR/Payload/Ack.app/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$OUTPUT_DIR/Payload/Ack.app/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$OUTPUT_DIR/Payload/Ack.app/Info.plist"
-          ditto -c -k --sequesterRsrc --keepParent "$OUTPUT_DIR/Payload" "$OUTPUT_DIR/ack-sideloadly-unsigned.ipa"
-          unzip -t "$OUTPUT_DIR/ack-sideloadly-unsigned.ipa"
+          ditto -c -k --sequesterRsrc --keepParent "$OUTPUT_DIR/Payload" "$OUTPUT_DIR/$BUILD_NAME.ipa"
+          unzip -t "$OUTPUT_DIR/$BUILD_NAME.ipa"
 
           cat > "$OUTPUT_DIR/INSTALL-SIDELOADLY.txt" <<'EOF'
           ack — Sideloadly test build
@@ -365,7 +368,7 @@ jobs:
 
           1. Download and install Sideloadly from its official website.
           2. Connect and trust your iPhone/iPad, then select it in Sideloadly.
-          3. Drag ack-sideloadly-unsigned.ipa into Sideloadly.
+          3. Drag the ack-v*.ipa file into Sideloadly.
           4. Sign in to your Apple ID in Sideloadly when prompted, then start the sideload.
           5. If iOS requires it, enable Developer Mode and trust the developer profile under Settings.
 
@@ -379,7 +382,7 @@ jobs:
         with:
           name: ack-sideloadly-unsigned-ipa
           path: |
-            ${{ runner.temp }}/sideloadly-output/ack-sideloadly-unsigned.ipa
+            ${{ runner.temp }}/sideloadly-output/ack-v${{ steps.version.outputs.marketing_version }}.ipa
             ${{ runner.temp }}/sideloadly-output/INSTALL-SIDELOADLY.txt
           if-no-files-found: error
           retention-days: 14
@@ -428,7 +431,7 @@ jobs:
           fi
           echo "skip=false" >> "$GITHUB_OUTPUT"
 
-          IPA_PATH="release-assets/ack-sideloadly-unsigned.ipa"
+          IPA_PATH="release-assets/ack-v$RELEASE_VERSION.ipa"
           test -s "$IPA_PATH"
 
           INSPECT_DIR="$RUNNER_TEMP/release-ipa-inspection"
@@ -480,7 +483,7 @@ jobs:
             echo
             echo "## How to Test"
             echo
-            echo "1. Download ack-sideloadly-unsigned.ipa below. It is unsigned and needs signing with your sideloading tool before installation on an iOS 26+ device."
+            echo "1. Download ack-v$RELEASE_VERSION.ipa below. It is unsigned and needs signing with your sideloading tool before installation on an iOS 26+ device."
             echo "2. Open ack and work through each item under What to Test."
             echo "3. Report anything that looks wrong with a screenshot and the step that produced it."
             echo
@@ -494,10 +497,10 @@ jobs:
             ARGS+=(--prerelease)
           fi
           gh release create "$TAG" \
-            "release-assets/ack-sideloadly-unsigned.ipa#ack-$RELEASE_VERSION-build-$BUILD_NUMBER.ipa (unsigned)" \
+            "release-assets/ack-v$RELEASE_VERSION.ipa" \
             "release-assets/INSTALL-SIDELOADLY.txt#Sideloadly installation instructions" \
             --repo "$GITHUB_REPOSITORY" \
-            --title "ack $TAG (build $BUILD_NUMBER)" \
+            --title "ack-v$RELEASE_VERSION" \
             --notes-file release-notes.md \
             --target "$GITHUB_SHA" \
             "${ARGS[@]}"
