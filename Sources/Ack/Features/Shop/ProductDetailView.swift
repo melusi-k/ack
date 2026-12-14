@@ -215,7 +215,7 @@ struct ProductDetailView: View {
         let photos = shown.photoURLs
 
         return ZStack {
-            BrandTokens.ColorRole.surfaceRaised
+            BrandTokens.ColorRole.photoMat
 
             if photos.isEmpty {
                 noImageNote
@@ -305,6 +305,17 @@ struct ProductDetailView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+
+            #if DEBUG
+            // A capture launch photographs this line, so a shot of the sizes says what the store
+            // sent and what the page did with it. Debug builds only.
+            if ProcessInfo.processInfo.arguments.contains("-captureSizeChooser") {
+                Text("Capture note: store order \(shown.sizes.joined(separator: ", ")) · shown \(selection.sizes.joined(separator: ", ")) · available \(shown.availableSizes.joined(separator: ", "))")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("capture-size-note")
+            }
+            #endif
         }
         .padding(.horizontal)
         .id("sizes")
@@ -321,11 +332,13 @@ struct ProductDetailView: View {
             Text(size)
                 .font(.subheadline.weight(isSelected ? .semibold : .regular))
                 .strikethrough(isAvailable == false)
-                .foregroundStyle(isAvailable ? Color.primary : Color.secondary)
+                // A size the store cannot sell keeps a readable weight: the strike-through says it
+                // is sold out, and the words stay legible so the shopper can still read which size.
+                .foregroundStyle(isAvailable ? BrandTokens.ColorRole.textPrimary : BrandTokens.ColorRole.textSecondary)
                 .frame(maxWidth: .infinity, minHeight: 40)
                 .background(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(isSelected ? AckTheme.accent.opacity(0.15) : Color(uiColor: .secondarySystemBackground))
+                        .fill(isSelected ? AckTheme.accent.opacity(0.15) : BrandTokens.ColorRole.surfaceRaised)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
