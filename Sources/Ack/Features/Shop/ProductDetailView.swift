@@ -305,10 +305,36 @@ struct ProductDetailView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+
+            #if DEBUG
+            // A capture of the size chooser prints what the store actually sent, so the shot can be
+            // read against the data rather than against what the page assumes. Debug builds only.
+            if ProcessInfo.processInfo.arguments.contains("-captureSizeChooser") {
+                Text(captureStoreDump)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("size-store-dump")
+            }
+            #endif
         }
         .padding(.horizontal)
         .id("sizes")
     }
+
+    #if DEBUG
+    /// The store's own size and stock answer for this product: the sizes it listed, which of them it
+    /// can fulfil, and the quantity behind each variant. "x" marks a variant the store cannot sell.
+    private var captureStoreDump: String {
+        let sizes = shown.sizes.joined(separator: ",")
+        let available = shown.availableSizes.joined(separator: ",")
+        let variants = shown.variants.map { variant in
+            let size = variant.size ?? "?"
+            let count = variant.quantityAvailable.map(String.init) ?? "-"
+            return "\(size):\(count)\(variant.isAvailable ? "" : "x")"
+        }.joined(separator: " ")
+        return "Store sizes [\(sizes)] available [\(available)] variants \(variants) · \(shown.variants.count) variant(s)"
+    }
+    #endif
 
     private func sizeButton(_ size: String) -> some View {
         let isAvailable = selection.unavailableSizes.contains(size) == false
