@@ -447,10 +447,22 @@ struct ContentView: View {
     private var captureProduct: Binding<Product?> {
         let handle = ProcessInfo.processInfo.captureProductHandle
         let wantsFirstProduct = ProcessInfo.processInfo.capturesFirstProduct
+        let wantsMixedStock = ProcessInfo.processInfo.arguments.contains("-captureMixedStockProduct")
         return Binding(
             get: {
                 if let handle {
                     return shop.products.first { $0.handle == handle }
+                }
+                // `-captureMixedStockProduct` opens a product the store sells in some sizes and not
+                // others, preferring one whose sizes also arrive in an order a shopper would not
+                // read, so one shot shows both the sold-out sizes and the order they are shown in.
+                if wantsMixedStock {
+                    let mixed = shop.products.filter { candidate in
+                        candidate.sizes.isEmpty == false
+                            && candidate.availableSizes.isEmpty == false
+                            && candidate.availableSizes.count < candidate.sizes.count
+                    }
+                    return mixed.first { SizeOrder.sorted($0.sizes) != $0.sizes } ?? mixed.first
                 }
                 // No handle given: `-captureFirstProduct` opens the first product that has an
                 // image, so a capture does not depend on a handle the workflow had to guess and does
