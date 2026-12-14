@@ -149,7 +149,6 @@ struct ShopifyStorefrontClient: StorefrontClient {
                 StorefrontQueries.collectionSearchProducts,
                 variables: CollectionSearchVariables(
                     handle: handle,
-                    query: query.isEmpty ? nil : query,
                     first: first,
                     after: after,
                     sortKey: sortKey,
@@ -347,7 +346,6 @@ private struct FilteredSearchVariables: Encodable {
 /// The variables of a search inside one collection.
 private struct CollectionSearchVariables: Encodable {
     let handle: String
-    let query: String?
     let first: Int
     let after: String?
     let sortKey: String?

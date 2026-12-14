@@ -147,6 +147,15 @@ struct ProductFilter: Equatable, Sendable {
         collectionHandle == nil && storefrontQuery(text: text).isEmpty == false
     }
 
+    /// True when the shop answers the shopper's words itself. A search inside a collection cannot
+    /// send them: that connection takes no query, so the words are matched on the products that come
+    /// back instead of being refused by the shop.
+    func answersWordsAtStore(text: String) -> Bool {
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard words.isEmpty == false else { return true }
+        return collectionHandle == nil
+    }
+
     /// True when the shop, rather than the app, can answer the size: one size chosen, words to search
     /// with, and no collection chosen. The store's `search` query is the only product connection that
     /// takes `productFilters`, and it requires a query string, so the words are not optional here.

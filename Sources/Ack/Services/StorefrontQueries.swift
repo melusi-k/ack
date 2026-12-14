@@ -111,10 +111,13 @@ enum StorefrontQueries {
 
     /// The same search inside one collection, so the collection is a filter the store applies rather
     /// than a narrowing of a page that already came back.
+    /// A search inside one collection. The collection's products connection takes no `query`: the
+    /// shop refuses a request that asks for one, so the words are matched on the products that come
+    /// back rather than sent. See `ProductFilter.answersWordsAtStore(text:)`.
     static let collectionSearchProducts = """
-    query CollectionSearchProducts($handle: String!, $query: String, $first: Int!, $after: String, $sortKey: ProductSortKeys, $reverse: Boolean) {
+    query CollectionSearchProducts($handle: String!, $first: Int!, $after: String, $sortKey: ProductCollectionSortKeys, $reverse: Boolean) {
       collection(handle: $handle) {
-        products(first: $first, after: $after, query: $query, sortKey: $sortKey, reverse: $reverse) {
+        products(first: $first, after: $after, sortKey: $sortKey, reverse: $reverse) {
           pageInfo { hasNextPage endCursor }
           nodes {
     \(productFields)

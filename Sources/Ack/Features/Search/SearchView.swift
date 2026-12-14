@@ -24,10 +24,15 @@ struct SearchView: View {
                     }
                 }
                 .sheet(isPresented: $isShowingFilters) {
-                    FilterSheet(filter: $bindableShop.filter, subject: "results") {
+                    FilterSheet(
+                        filter: $bindableShop.filter,
+                        subject: "results",
+                        categories: Self.categories
+                    ) {
                         await shop.search()
                     }
                 }
+                .task { showFiltersForCapture() }
         }
     }
 
@@ -125,6 +130,24 @@ struct SearchView: View {
                     : "line.3.horizontal.decrease.circle.fill"
             )
         }
+    }
+
+    /// The categories the search can narrow to, taken from the site's own departments: the same
+    /// handles the shop's pills open, so a category means one thing everywhere in the app.
+    private static let categories = ShopNavigation.departments.map {
+        FilterCategory(title: $0.title, handle: $0.handle)
+    }
+
+    /// A hook for capturing the sheet on CI: launched with `-captureFilterSheet`, the search screen
+    /// opens its filters once it has drawn, because a capture cannot tap. Debug builds only.
+    private func showFiltersForCapture() {
+        #if DEBUG
+        guard ProcessInfo.processInfo.arguments.contains("-captureFilterSheet") else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            isShowingFilters = true
+        }
+        #endif
     }
 
     /// How many filters are narrowing the results, in words rather than as a bare number.

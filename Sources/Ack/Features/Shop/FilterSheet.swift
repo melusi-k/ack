@@ -1,6 +1,14 @@
 import SwiftUI
 
-/// The filters the PRD names: size, price and availability, plus the order of the results. One sheet
+/// One category a filter can narrow to: the site's own wording and the store collection it means.
+struct FilterCategory: Identifiable, Hashable, Sendable {
+    let title: String
+    let handle: String
+
+    var id: String { handle }
+}
+
+/// The filters the PRD names: category, size, price and availability, plus the order of the results. One sheet
 /// serves both screens: the search screen narrows its own results, and the catalogue narrows the
 /// collection it is showing. Nothing is applied until the shopper asks for the results, so a half-made
 /// choice never hides products they were looking at.
@@ -8,6 +16,10 @@ struct FilterSheet: View {
     @Binding var filter: ProductFilter
     /// What the sheet narrows, in the shopper's words, so the button says what it does.
     let subject: String
+    /// The categories this screen can narrow to. Empty when the screen is already inside one, which
+    /// is the catalogue's case: the pill above it is the category, and offering it again would be a
+    /// second way to say the same thing.
+    var categories: [FilterCategory] = []
     /// What to load when the shopper accepts the filters.
     let apply: () async -> Void
 
@@ -35,6 +47,40 @@ struct FilterSheet: View {
                     }
                     .pickerStyle(.inline)
                     .labelsHidden()
+                }
+
+                if categories.isEmpty == false {
+                    Section("Category") {
+                        Button {
+                            filter.collectionHandle = nil
+                        } label: {
+                            HStack {
+                                Text("All categories")
+                                Spacer()
+                                if filter.collectionHandle == nil {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                        }
+                        .accessibilityAddTraits(filter.collectionHandle == nil ? .isSelected : [])
+
+                        ForEach(categories) { category in
+                            Button {
+                                filter.collectionHandle = filter.collectionHandle == category.handle
+                                    ? nil
+                                    : category.handle
+                            } label: {
+                                HStack {
+                                    Text(category.title)
+                                    Spacer()
+                                    if filter.collectionHandle == category.handle {
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                            }
+                            .accessibilityAddTraits(filter.collectionHandle == category.handle ? .isSelected : [])
+                        }
+                    }
                 }
 
                 Section("Size") {
