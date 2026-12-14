@@ -274,24 +274,18 @@ struct ShopView: View {
                 .padding(.vertical, 8)
             }
         }
-        .confirmationDialog(
-            "Choose a size",
-            isPresented: Binding(
-                get: { quickAddProduct != nil },
-                set: { if $0 == false { quickAddProduct = nil } }
-            ),
-            titleVisibility: .visible,
-            presenting: quickAddProduct
-        ) { product in
-            ForEach(QuickAdd.forProduct(product).sizeChoices, id: \.self) { size in
-                Button(size) {
+        // The size choice draws its own surface over the whole screen, so the grid cannot read
+        // through the sizes and the tab bar cannot be tapped past a choice that is still open.
+        .fullScreenCover(item: $quickAddProduct) { product in
+            SizeChoiceDialog(
+                product: product,
+                onPick: { size in
                     shop.add(product, size: size)
                     quickAddProduct = nil
-                }
-            }
-            Button("Cancel", role: .cancel) { quickAddProduct = nil }
-        } message: { product in
-            Text("\(product.title) comes in more than one size.")
+                },
+                onCancel: { quickAddProduct = nil }
+            )
+            .presentationBackground(Color.clear)
         }
         .task { await openSizeChoiceForCapture() }
     }
@@ -303,8 +297,16 @@ struct ShopView: View {
     private func openSizeChoiceForCapture() async {
         #if DEBUG
         guard ProcessInfo.processInfo.arguments.contains("-captureQuickAddSize") else { return }
+        let prefersMixed = ProcessInfo.processInfo.arguments.contains("-captureQuickAddSizeMixed")
         for _ in 0..<25 {
-            if let product = shop.visibleProducts.first(where: { QuickAdd.forProduct($0).asksForSize }) {
+            if let product = shop.visibleProducts.first(where: { candidate in
+                guard QuickAdd.forProduct(candidate).asksForSize else { return false }
+                guard prefersMixed else { return true }
+                // A product the store has some sizes of and not others, so the shot shows a size the
+                // store cannot sell beside the ones it can.
+                return candidate.availableSizes.isEmpty == false
+                    && candidate.availableSizes.count < candidate.sizes.count
+            }) {
                 try? await Task.sleep(for: .seconds(2))
                 quickAddProduct = product
                 return

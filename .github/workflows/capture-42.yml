@@ -1,0 +1,143 @@
+name: Capture the size order, the size choice and the photo mat
+
+# Three pairs, on products the store really has mixed stock on, in both appearances:
+#
+# - the product page's own picker, with the store's size order printed beside the order the page
+#   draws, so the shot proves the sizes were re-ordered rather than merely looking tidier;
+# - the size choice the grid opens from a card's Add, which lists every size with the ones the store
+#   cannot sell marked and not tappable;
+# - the product page's photo, so the mat behind store photography can be read in both appearances.
+#
+# Runs on a push to this branch while the work is in review, so a change is photographed as it lands,
+# and by hand after that. Shots land on shots-34, so the branch under test is not touched.
+
+on:
+  push:
+    branches:
+      - m/44-size-order-and-dialog
+  workflow_dispatch:
+    inputs:
+      note:
+        description: "Optional note recorded with the screenshot"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  capture:
+    name: capture
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Write the store connection for this build
+        env:
+          SHOPIFY_SHOP_DOMAIN: ${{ vars.SHOPIFY_SHOP_DOMAIN }}
+          SHOPIFY_STOREFRONT_TOKEN: ${{ secrets.SHOPIFY_STOREFRONT_TOKEN }}
+        run: bash scripts/generate-storefront-config.sh
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: The built app must not pin the appearance
+        run: |
+          set -euo pipefail
+          if grep -q 'UIUserInterfaceStyle' project.yml Generated/Info.plist 2>/dev/null; then
+            echo "The appearance is still pinned somewhere." >&2
+            exit 1
+          fi
+
+      - name: Select an available iPhone simulator
+        id: simulator
+        run: |
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); devices=[d for group in data["devices"].values() for d in group if d.get("isAvailable") and d.get("name","").startswith("iPhone")]; print(devices[0]["udid"] if devices else "")')"
+          if [ -z "$DEVICE_ID" ]; then
+            echo "No available iPhone simulator was found on this runner." >&2
+            exit 1
+          fi
+          echo "id=$DEVICE_ID" >> "$GITHUB_OUTPUT"
+          echo "name=$(xcrun simctl list devices -j | python3 -c "import json,sys; data=json.load(sys.stdin); print(next(d['name'] for group in data['devices'].values() for d in group if d.get('udid')=='$DEVICE_ID'))")" >> "$GITHUB_OUTPUT"
+
+      - name: Build for the simulator
+        run: |
+          xcodebuild build \
+            -project ack.xcodeproj \
+            -scheme Ack \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Capture the screens
+        env:
+          SIM: ${{ steps.simulator.outputs.id }}
+          SIM_NAME: ${{ steps.simulator.outputs.name }}
+        run: |
+          set -euo pipefail
+          xcrun simctl boot "$SIM" || true
+          xcrun simctl bootstatus "$SIM" -b
+          APP="$(find "$RUNNER_TEMP/dd" -name 'Ack.app' -type d 2>/dev/null | head -1)"
+          if [ -z "$APP" ]; then
+            echo "No built app was found to launch." >&2
+            exit 1
+          fi
+          echo "Shop domain in the built Info.plist: $(/usr/libexec/PlistBuddy -c 'Print :ShopifyShopDomain' "$APP/Info.plist" 2>/dev/null || echo missing)"
+          echo "Appearance keys in the built Info.plist: $(/usr/libexec/PlistBuddy -c 'Print :UIUserInterfaceStyle' "$APP/Info.plist" 2>/dev/null || echo none)"
+          xcrun simctl install "$SIM" "$APP"
+
+          NAME="sizeorder42-build${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"
+          mkdir -p shots
+
+          shoot() {
+            local screen="$1"; local wait="$2"; shift 2
+            xcrun simctl terminate "$SIM" com.melusi.ack >/dev/null 2>&1 || true
+            sleep 2
+            echo "Launching for $screen with: $*"
+            xcrun simctl launch "$SIM" com.melusi.ack "$@"
+            sleep "$wait"
+            xcrun simctl io "$SIM" screenshot "$screen.png"
+            sips -Z 1200 "$screen.png" --out "$screen-small.png" >/dev/null
+            base64 < "$screen-small.png" > "shots/${NAME}-${screen}.png.b64"
+            printf '%s\n' "$screen, build ${GITHUB_RUN_NUMBER}, head ${GITHUB_SHA}, simulator ${SIM_NAME}, workflow run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" > "shots/${NAME}-${screen}.txt"
+          }
+
+          shoot_pair() {
+            local screen="$1"; local wait="$2"; shift 2
+            xcrun simctl ui "$SIM" appearance light
+            shoot "${screen}-light" "$wait" "$@"
+            xcrun simctl ui "$SIM" appearance dark
+            shoot "${screen}-dark" "$wait" "$@"
+          }
+
+          # The product page's own picker, on a product the store has some sizes of and not others,
+          # scrolled to the sizes with the first buyable size chosen. The capture note under it prints
+          # the store's own order beside the order the page draws.
+          shoot_pair "size-order" 45 -captureMixedStockProduct -captureScrollSizes -captureSelectFirstSize -captureSizeChooser
+
+          # The size choice the grid opens when a card's Add needs a size, on a product with mixed
+          # stock. The grid is a department screen, not the home feed, so the department is opened
+          # first.
+          shoot_pair "quick-add-sheet" 50 -captureTab shop -captureDepartment women -captureQuickAddSize -captureQuickAddSizeMixed
+
+          # The product page's photo, at the top of the page, so the mat behind it can be read in both
+          # appearances against the same white store photography.
+          shoot_pair "product-mat" 40 -captureMixedStockProduct
+
+          xcrun simctl ui "$SIM" appearance light
+
+          cd shots
+          git init -q
+          git config user.name "ack build agent"
+          git config user.email "ack-build-agent@users.noreply.github.com"
+          git add .
+          git commit -q -m "Screenshots: size order, size choice and photo mat, build ${GITHUB_RUN_NUMBER}, ${GITHUB_SHA::7}"
+          git push --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}" HEAD:shots-34

@@ -20,14 +20,16 @@ struct ProductSelection: Equatable {
         }
     }
 
-    /// Every size the product comes in. One the store has none of is still shown, not hidden.
-    var sizes: [String] { product.sizes }
+    /// Every size the product comes in, in the order a shopper reads them. One the store has none
+    /// of is still shown, not hidden.
+    var sizes: [String] { SizeOrder.sorted(product.sizes) }
 
     var requiresSize: Bool { product.requiresSize }
 
-    /// Sizes shown but not selectable, because the store has none left in them.
+    /// Sizes shown but not selectable, because the store has none left in them, in the same order
+    /// they are drawn.
     var unavailableSizes: [String] {
-        product.sizes.filter { product.availableSizes.contains($0) == false }
+        sizes.filter { product.availableSizes.contains($0) == false }
     }
 
     /// The variant behind the chosen size, when the store sent variant detail.

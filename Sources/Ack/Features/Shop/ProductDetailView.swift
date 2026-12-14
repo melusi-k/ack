@@ -41,7 +41,7 @@ struct ProductDetailView: View {
         ScrollViewReader { proxy in
             page(proxy: proxy)
                 .task { scrollForCapture(proxy) }
-                .task { selectSizeForCapture() }
+                .task { await selectSizeForCapture() }
                 .task { turnToSecondPhotoForCapture() }
                 .task { await refreshFromShop() }
                 .task { addToBagForCapture() }
@@ -50,13 +50,20 @@ struct ProductDetailView: View {
 
     /// A hook for capturing the pinned bar in its ready state on CI: launched with
     /// `-captureSelectFirstSize`, the page chooses the first size the store can fulfil, because a
-    /// capture cannot tap a size button. Debug builds only, and with the argument absent nothing
-    /// is chosen for the shopper.
-    private func selectSizeForCapture() {
+    /// capture cannot tap a size button. It waits for the page to have a size to choose, since the
+    /// page can open before the shop has answered. Debug builds only, and with the argument absent
+    /// nothing is chosen for the shopper.
+    private func selectSizeForCapture() async {
         #if DEBUG
         guard ProcessInfo.processInfo.arguments.contains("-captureSelectFirstSize") else { return }
-        guard selection.selectedSize == nil, let first = shown.availableSizes.first else { return }
-        selection.select(size: first)
+        for _ in 0..<20 {
+            if selection.selectedSize != nil { return }
+            if let first = shown.availableSizes.first {
+                selection.select(size: first)
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
         #endif
     }
 
@@ -215,7 +222,7 @@ struct ProductDetailView: View {
         let photos = shown.photoURLs
 
         return ZStack {
-            BrandTokens.ColorRole.surfaceRaised
+            BrandTokens.ColorRole.photoMat
 
             if photos.isEmpty {
                 noImageNote
@@ -305,6 +312,17 @@ struct ProductDetailView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+
+            #if DEBUG
+            // A capture launch photographs this line, so a shot of the sizes says what the store
+            // sent and what the page did with it. Debug builds only.
+            if ProcessInfo.processInfo.arguments.contains("-captureSizeChooser") {
+                Text("Capture note: store order \(shown.sizes.joined(separator: ", ")) · shown \(selection.sizes.joined(separator: ", ")) · available \(shown.availableSizes.joined(separator: ", "))")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("capture-size-note")
+            }
+            #endif
         }
         .padding(.horizontal)
         .id("sizes")
@@ -321,11 +339,13 @@ struct ProductDetailView: View {
             Text(size)
                 .font(.subheadline.weight(isSelected ? .semibold : .regular))
                 .strikethrough(isAvailable == false)
-                .foregroundStyle(isAvailable ? Color.primary : Color.secondary)
+                // A size the store cannot sell keeps a readable weight: the strike-through says it
+                // is sold out, and the words stay legible so the shopper can still read which size.
+                .foregroundStyle(isAvailable ? BrandTokens.ColorRole.textPrimary : BrandTokens.ColorRole.textSecondary)
                 .frame(maxWidth: .infinity, minHeight: 40)
                 .background(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(isSelected ? AckTheme.accent.opacity(0.15) : Color(uiColor: .secondarySystemBackground))
+                        .fill(isSelected ? AckTheme.accent.opacity(0.15) : BrandTokens.ColorRole.surfaceRaised)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
