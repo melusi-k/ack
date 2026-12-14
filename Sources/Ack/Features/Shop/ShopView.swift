@@ -303,8 +303,16 @@ struct ShopView: View {
     private func openSizeChoiceForCapture() async {
         #if DEBUG
         guard ProcessInfo.processInfo.arguments.contains("-captureQuickAddSize") else { return }
+        let prefersMixed = ProcessInfo.processInfo.arguments.contains("-captureQuickAddSizeMixed")
         for _ in 0..<25 {
-            if let product = shop.visibleProducts.first(where: { QuickAdd.forProduct($0).asksForSize }) {
+            if let product = shop.visibleProducts.first(where: { candidate in
+                guard QuickAdd.forProduct(candidate).asksForSize else { return false }
+                guard prefersMixed else { return true }
+                // A product the store has some sizes of and not others, so the sheet is photographed
+                // against a real mixed answer rather than a list where every size can be bought.
+                return candidate.availableSizes.isEmpty == false
+                    && candidate.availableSizes.count < candidate.sizes.count
+            }) {
                 try? await Task.sleep(for: .seconds(2))
                 quickAddProduct = product
                 return
