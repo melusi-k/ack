@@ -392,31 +392,47 @@ private struct BagLineRow: View {
     /// is the tap target that opens the product, while the quantity control stays its own control.
     private var summary: some View {
         VStack(alignment: .leading, spacing: 4) {
-                Text(line.product.title)
-                HStack(spacing: 6) {
-                    Text(line.size)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if shop.isMissingFromShop(line) {
-                        // The shop no longer has this product at all. Saying so is the difference
-                        // between a bag that looks broken and one that explains itself.
-                        Label("No longer in the shop", systemImage: "xmark.circle.fill")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                    } else if line.isOutOfStock {
-                        // Words rather than colour: the brand accent is green, which would read as
-                        // good news on a line that cannot be bought.
-                        Label("Out of stock", systemImage: "exclamationmark.circle.fill")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                    } else if let limit = line.quantityLimit, limit > 0, limit <= 5 {
-                        Text(limit == 1 ? "1 left" : "\(limit) left")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Text(Money.zar(line.lineTotal))
-                    .font(.subheadline)
+            Text(line.product.title)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(line.size)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            status
+            Text(Money.zar(line.lineTotal))
+                .font(.subheadline)
+        }
+        // The title gets the width and the quantity control takes its own: a status word must never
+        // take a column out of the title, and a title must never be cut to "…" to make room for it.
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .layoutPriority(1)
+    }
+
+    /// What the line's stock is, on its own line under the size, so it can never squeeze the title
+    /// or break a word in half.
+    @ViewBuilder
+    private var status: some View {
+        if shop.isMissingFromShop(line) {
+            // The shop no longer has this product at all. Saying so is the difference between a bag
+            // that looks broken and one that explains itself.
+            Label("No longer in the shop", systemImage: "xmark.circle.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+        } else if line.isOutOfStock {
+            // Words rather than colour: the brand accent is green, which would read as good news on
+            // a line that cannot be bought.
+            Label("Out of stock", systemImage: "exclamationmark.circle.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+        } else if let limit = line.quantityLimit, limit > 0, limit <= 5 {
+            Text(limit == 1 ? "1 left" : "\(limit) left")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
         }
     }
 
