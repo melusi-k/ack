@@ -519,6 +519,11 @@ jobs:
       contents: read
       issues: write
     steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Record or clear the owed release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -531,9 +536,14 @@ jobs:
           gh label create release-owed --repo "$GITHUB_REPOSITORY" --color B60205 \
             --description "A head on main that has no release yet" >/dev/null 2>&1 || true
           if [[ "$RESULT" == "success" ]]; then
-            for n in $(gh issue list --repo "$GITHUB_REPOSITORY" --label release-owed --state open --json number --jq '.[].number'); do
-              gh issue close "$n" --repo "$GITHUB_REPOSITORY" \
-                --comment "Released as v$VERSION from $SHORT, which contains this head. Run: $RUN_URL"
+            # Close only an owed head this release contains. Anything else stays open.
+            gh issue list --repo "$GITHUB_REPOSITORY" --label release-owed --state open \
+              --json number,title --jq '.[] | "\(.number) \(.title)"' | while read -r n _ _ owed; do
+              FULL="$(git rev-parse --verify --quiet "$owed^{commit}" || true)"
+              if [[ -n "$FULL" ]] && git merge-base --is-ancestor "$FULL" "$GITHUB_SHA"; then
+                gh issue close "$n" --repo "$GITHUB_REPOSITORY" \
+                  --comment "Carried by release v$VERSION, built from $SHORT, which contains the owed head $owed. Run: $RUN_URL"
+              fi
             done
             exit 0
           fi
