@@ -8,10 +8,13 @@ name: Capture the size order, the size choice and the photo mat
 #   cannot sell marked and not tappable;
 # - the product page's photo, so the mat behind store photography can be read in both appearances.
 #
-# Run by hand from this branch, so a commit to the branch does not start a capture. Shots land on
-# shots-34, so the branch under test is not touched.
+# Runs on a push to this branch while the work is in review, so a change is photographed as it lands,
+# and by hand after that. Shots land on shots-34, so the branch under test is not touched.
 
 on:
+  push:
+    branches:
+      - m/44-size-order-and-dialog
   workflow_dispatch:
     inputs:
       note:
