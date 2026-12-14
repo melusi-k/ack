@@ -42,17 +42,18 @@ struct SavedView: View {
                     LazyVGrid(columns: columns, spacing: 20) {
                         ForEach(wishlist.products) { saved in
                             VStack(alignment: .leading, spacing: 6) {
-                                ZStack(alignment: .topTrailing) {
-                                    NavigationLink {
-                                        ProductDetailView(product: wishlist.current(saved) ?? saved)
-                                    } label: {
-                                        ProductCard(product: wishlist.current(saved) ?? saved)
-                                    }
-                                    .buttonStyle(.plain)
-
-                                    SaveHeartButton(product: saved)
-                                        .padding(8)
+                                NavigationLink {
+                                    ProductDetailView(product: wishlist.current(saved) ?? saved)
+                                } label: {
+                                    // The heart is drawn on the card itself, so it sits on the photo's
+                                    // top corner whatever size the grid gives the card.
+                                    ProductCard(product: wishlist.current(saved) ?? saved)
+                                        .overlay(alignment: .topTrailing) {
+                                            SaveHeartButton(product: saved)
+                                                .padding(8)
+                                        }
                                 }
+                                .buttonStyle(.plain)
 
                                 if wishlist.isMissingFromShop(saved) {
                                     Text("No longer in the shop")
