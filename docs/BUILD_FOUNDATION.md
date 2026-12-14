@@ -18,7 +18,7 @@ This document records what the bootstrap commit contains and the decisions taken
 2. **iOS 26 deployment target**, matching `account`. The app has no users yet, so there is no reason to carry an older floor.
 3. **Sample catalogue in the app, live storefront behind a protocol.** The storefront needs a shop domain and a public Storefront token, which are not in the repository. `StorefrontClient` reports `notConfigured` until they are supplied through the generated Info.plist, and the UI shows sample products labelled as such. No invented prices are presented as live.
 4. **No checkout, accounts or inventory polling yet.** They are in PRD-001 and are built against it; the bootstrap does not pretend they exist. The bag's checkout button says so on screen.
-5. **A release is cut by hand.** The IPA is packaged and uploaded on every green run, but `publish-release` only runs on a manual dispatch with a version, because a release is the owner's sign-off.
+5. **A release is cut by every green merge to main.** The IPA is packaged on every green run, and `publish-release` publishes it on a push to `main`. This replaced the earlier rule that a release was cut by hand; see [Release policy](RELEASES.md).
 6. **One CI workflow for the app lanes**, so `package-sideloadly-ipa` can require `build-and-test` and `thread-sanitizer` in the same run rather than polling another workflow.
 7. **`compile-check` is not a gate.** It exists to fail fast; `build-and-test` stays the result of record.
 
