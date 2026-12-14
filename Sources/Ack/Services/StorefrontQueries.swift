@@ -115,7 +115,7 @@ enum StorefrontQueries {
     /// shop refuses a request that asks for one, so the words are matched on the products that come
     /// back rather than sent. See `ProductFilter.answersWordsAtStore(text:)`.
     static let collectionSearchProducts = """
-    query CollectionSearchProducts($handle: String!, $first: Int!, $after: String, $sortKey: ProductSortKeys, $reverse: Boolean) {
+    query CollectionSearchProducts($handle: String!, $first: Int!, $after: String, $sortKey: ProductCollectionSortKeys, $reverse: Boolean) {
       collection(handle: $handle) {
         products(first: $first, after: $after, sortKey: $sortKey, reverse: $reverse) {
           pageInfo { hasNextPage endCursor }
