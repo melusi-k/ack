@@ -469,7 +469,16 @@ final class ShopStore {
         var scanned = 0
         var reachedEnd = false
         var pages = 0
-        let budget = filter.sizes.isEmpty || shopAnswersSize ? 1 : Self.sizeFilterPageBudget
+        // The shop answers the words unless the search is inside a collection, which takes no query.
+        // When the words are matched here, one page is not enough to answer them: the matching product
+        // may be further in, so the search reads on within the same budget the size filter uses.
+        let shopAnswersWords = filter.answersWordsAtStore(text: text)
+        let budget: Int
+        if filter.sizes.isEmpty || shopAnswersSize {
+            budget = shopAnswersWords ? 1 : Self.sizeFilterPageBudget
+        } else {
+            budget = Self.sizeFilterPageBudget
+        }
 
         while pages < budget {
             let page = try await client.searchProducts(
@@ -479,7 +488,10 @@ final class ShopStore {
                 after: cursor
             )
             scanned += page.products.count
-            matches.append(contentsOf: page.products.filter { filter.matches($0) })
+            matches.append(contentsOf: page.products.filter { product in
+                guard filter.matches(product) else { return false }
+                return shopAnswersWords || matchesQuery(product)
+            })
             cursor = page.hasNextPage ? page.endCursor : nil
             pages += 1
             if cursor == nil {

@@ -87,3 +87,70 @@ struct SearchCategoryTests {
         #expect(store.filter.collectionHandle == nil)
     }
 }
+
+/// A store that answers a collection's products and ignores the words, the way the shop's collection
+/// connection does: it takes no query at all. The app has to match the words on what comes back.
+private struct CollectionThatCannotSearch: StorefrontClient {
+    let catalogue: [Product]
+    var pageSize: Int = 24
+
+    func collections(first: Int) async throws -> [StorefrontCollection] { [] }
+
+    func products(inCollection handle: String?, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage {
+        page(catalogue.filter { $0.collectionHandles.contains(handle ?? "") })
+    }
+
+    func searchProducts(text: String, filter: ProductFilter, first: Int, after: String?) async throws -> ProductPage {
+        // Deliberately ignores `text`: this connection cannot carry it.
+        page(catalogue.filter { product in
+            guard let handle = filter.collectionHandle else { return true }
+            return product.collectionHandles.contains(handle)
+        })
+    }
+
+    func products(ids: [String]) async throws -> [Product] { catalogue.filter { ids.contains($0.id) } }
+
+    private func page(_ matching: [Product]) -> ProductPage {
+        let limit = min(pageSize, matching.count)
+        let slice = Array(matching.prefix(limit))
+        return ProductPage(
+            products: slice,
+            hasNextPage: matching.count > limit,
+            endCursor: matching.count > limit ? "next" : nil
+        )
+    }
+}
+
+extension SearchCategoryTests {
+    /// The collection connection takes no query, so the words are matched here. That means reading
+    /// past the first page: the product the shopper is looking for can be further in.
+    @Test func wordsAreMatchedHereWhenTheShopCannotAnswerThem() async {
+        var catalogue: [Product] = (0..<50).map { index in
+            Product(
+                id: "filler-\(index)",
+                handle: "filler-\(index)",
+                title: "Plain tee \(index)",
+                collection: .womenswear,
+                collectionHandles: ["women"],
+                price: 99.99,
+                sizes: ["M"]
+            )
+        }
+        catalogue.append(dress)
+
+        let store = ShopStore(client: CollectionThatCannotSearch(catalogue: catalogue))
+        store.searchText = "dress"
+        store.filter.collectionHandle = "women"
+
+        await store.search()
+
+        #expect(store.searchResults.map(\.title) == ["Wrap dress"])
+    }
+
+    /// The document the app sends for a search inside a collection must not ask for a query: the shop
+    /// refuses the whole request when it does.
+    @Test func theCollectionSearchDocumentAsksForNoQuery() {
+        #expect(StorefrontQueries.collectionSearchProducts.contains("query:") == false)
+        #expect(StorefrontQueries.collectionSearchProducts.contains("$query") == false)
+    }
+}
