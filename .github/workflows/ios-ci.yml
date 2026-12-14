@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Required semantic version to publish (for example 0.1.1). A release is cut only by manually dispatching this workflow on main."
+        description: "Optional version to publish (for example 0.1.1). Leave empty to cut the owed release for main's head as 0.1.<run number>."
         required: false
         type: string
       prerelease:
@@ -388,7 +388,10 @@ jobs:
     name: publish-release
     needs:
       - package-sideloadly-ipa
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_version != ''
+    # Every head that lands on main is released once its own checks have passed: this job needs the
+    # packaging job, which needs build-and-test and thread-sanitizer. A dispatch on main with no
+    # version cuts the owed release for main's current head, versioned from the run number.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -456,7 +459,7 @@ jobs:
         if: steps.validate.outputs.skip != 'true'
         env:
           RELEASE_VERSION: ${{ needs.package-sideloadly-ipa.outputs.marketing_version }}
-          PRERELEASE: ${{ inputs.prerelease }}
+          PRERELEASE: ${{ (github.event_name == 'workflow_dispatch' && inputs.prerelease == false) && 'false' || 'true' }}
           BUILD_NUMBER: ${{ needs.package-sideloadly-ipa.outputs.build_number }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           GH_TOKEN: ${{ github.token }}
@@ -498,3 +501,44 @@ jobs:
             --notes-file release-notes.md \
             --target "$GITHUB_SHA" \
             "${ARGS[@]}"
+
+  release-owed:
+    name: release-owed
+    needs:
+      - build-and-test
+      - thread-sanitizer
+      - package-sideloadly-ipa
+      - publish-release
+    # Runs on a plain Linux runner, so a macOS capacity cut cannot stop it. When a head on main did not
+    # get a release, this opens one issue that names the head and the run; when a release is cut it
+    # closes the issues it covers. An open release-owed issue is the list of what is still owed.
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Record or clear the owed release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.publish-release.result }}
+          VERSION: ${{ needs.package-sideloadly-ipa.outputs.marketing_version }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          SHORT="${GITHUB_SHA::7}"
+          gh label create release-owed --repo "$GITHUB_REPOSITORY" --color B60205 \
+            --description "A head on main that has no release yet" >/dev/null 2>&1 || true
+          if [[ "$RESULT" == "success" ]]; then
+            for n in $(gh issue list --repo "$GITHUB_REPOSITORY" --label release-owed --state open --json number --jq '.[].number'); do
+              gh issue close "$n" --repo "$GITHUB_REPOSITORY" \
+                --comment "Released as v$VERSION from $SHORT, which contains this head. Run: $RUN_URL"
+            done
+            exit 0
+          fi
+          TITLE="Release owed: $SHORT"
+          if [[ -z "$(gh issue list --repo "$GITHUB_REPOSITORY" --label release-owed --state open --search "\"$TITLE\" in:title" --json number --jq '.[].number')" ]]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --label release-owed --title "$TITLE" \
+              --body "Head $GITHUB_SHA on main has no release. publish-release: $RESULT. Run: $RUN_URL. It is cut by dispatching iOS CI on main with no version once that head has a green run. Never release an older head in its place."
+          fi
