@@ -1,10 +1,14 @@
 name: Release build carries no debug lines
 
-# Builds the app in Release, then looks in the built binary for the lines a capture shows under the
-# results and in the bag. A byte search, not `strings`: the first attempt used `strings`, found
-# nothing even in a Debug build, and so proved nothing. The control phrases must be found in both
-# builds, or the check fails rather than passing on a search that never worked. The counts go to the
-# job summary so the result is readable even when the log viewer is down.
+# Two proofs, both reported in the job summary:
+# 1. What the compiler is told. SWIFT_ACTIVE_COMPILATION_CONDITIONS must carry DEBUG in the Debug
+#    configuration and must not carry it in Release. Everything a capture shows is inside `#if DEBUG`,
+#    so this is the switch that removes it.
+# 2. What is in the built app. A byte search over the whole .app bundle of each configuration, with
+#    controls that must be found in both: a search that cannot see a shopper's own sentence in the
+#    Release bundle proves nothing by finding nothing. The first attempt used `strings` and found
+#    nothing even in a Debug build, and the second searched only the Debug binary, which in a modern
+#    Xcode build is a stub with the code in a debug dylib; both were fixed here.
 
 on:
   push:
@@ -52,45 +56,78 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/dd-debug" \
             CODE_SIGNING_ALLOWED=NO
 
-      - name: Look in both binaries
+      - name: What the compiler is told
+        run: |
+          set -uo pipefail
+          SUMMARY="$GITHUB_STEP_SUMMARY"
+          failed=0
+          {
+            echo "## What the compiler is told"
+            echo ""
+            echo "| configuration | SWIFT_ACTIVE_COMPILATION_CONDITIONS |"
+            echo "| --- | --- |"
+          } >> "$SUMMARY"
+          for cfg in Debug Release; do
+            line="$(xcodebuild -project ack.xcodeproj -scheme Ack -configuration "$cfg" -showBuildSettings 2>/dev/null | grep -E '^ *SWIFT_ACTIVE_COMPILATION_CONDITIONS' | head -1 | sed 's/^ *//')"
+            [ -z "$line" ] && line="SWIFT_ACTIVE_COMPILATION_CONDITIONS = (not set)"
+            echo "| $cfg | \`$line\` |" >> "$SUMMARY"
+            case "$cfg" in
+              Debug)
+                case "$line" in
+                  *DEBUG*) : ;;
+                  *) echo "::error::the Debug configuration is not told DEBUG: $line"; failed=1 ;;
+                esac
+                ;;
+              Release)
+                case "$line" in
+                  *DEBUG*) echo "::error::the Release configuration is told DEBUG: $line"; failed=1 ;;
+                  *) : ;;
+                esac
+                ;;
+            esac
+          done
+          if [ "$failed" -ne 0 ]; then
+            echo "" >> "$SUMMARY"
+            echo "**The compile conditions are wrong.**" >> "$SUMMARY"
+            exit 1
+          fi
+
+      - name: Look in both app bundles
         run: |
           set -uo pipefail
           SUMMARY="$GITHUB_STEP_SUMMARY"
           RELEASE_APP="$(find "$RUNNER_TEMP/dd-release" -name 'Ack.app' -type d | head -1)"
           DEBUG_APP="$(find "$RUNNER_TEMP/dd-debug" -name 'Ack.app' -type d | head -1)"
-          RELEASE="$RELEASE_APP/Ack"
-          DEBUG="$DEBUG_APP/Ack"
           {
-            echo "## Release build debug-line check"
             echo ""
-            echo "- Release app: $RELEASE_APP"
-            echo "- Debug app: $DEBUG_APP"
-            echo "- Release binary bytes: $(wc -c < "$RELEASE" 2>/dev/null || echo missing)"
-            echo "- Debug binary bytes: $(wc -c < "$DEBUG" 2>/dev/null || echo missing)"
+            echo "## What is in the built app"
+            echo ""
+            echo "- Release bundle: \`$RELEASE_APP\` ($(du -sk "$RELEASE_APP" 2>/dev/null | cut -f1) KB)"
+            echo "- Debug bundle: \`$DEBUG_APP\` ($(du -sk "$DEBUG_APP" 2>/dev/null | cut -f1) KB)"
             echo ""
             echo "| phrase | release | debug | rule |"
             echo "| --- | --- | --- | --- |"
           } >> "$SUMMARY"
 
-          count() { grep -a -c -F -- "$2" "$1" 2>/dev/null || true; }
+          count() { grep -a -r -o -F -- "$2" "$1" 2>/dev/null | wc -l | tr -d ' '; }
 
           failed=0
 
           control() {
             phrase="$1"
-            r="$(count "$RELEASE" "$phrase")"; r="${r:-0}"
-            d="$(count "$DEBUG" "$phrase")"; d="${d:-0}"
-            echo "| $phrase | $r | $d | must be in both builds |" >> "$SUMMARY"
+            r="$(count "$RELEASE_APP" "$phrase")"; r="${r:-0}"
+            d="$(count "$DEBUG_APP" "$phrase")"; d="${d:-0}"
+            echo "| $phrase | $r | $d | must be in both |" >> "$SUMMARY"
             if [ "$r" -lt 1 ] || [ "$d" -lt 1 ]; then
               echo "::error::control failed: \"$phrase\" release $r debug $d"
               failed=1
             fi
           }
 
-          control "Add to bag"
-          control "Choose a size"
+          control "Filters open with a department: choose one above to narrow by size, price and stock."
+          control "Every size is out of stock, so this product cannot be added to the bag."
 
-          d="$(count "$DEBUG" "Debug:")"; d="${d:-0}"
+          d="$(count "$DEBUG_APP" "Debug:" 2>/dev/null)"; d="${d:-0}"
           echo "| Debug: | - | $d | must be in the debug build |" >> "$SUMMARY"
           if [ "$d" -lt 1 ]; then
             echo "::error::control failed: the Debug build does not carry \"Debug:\" either"
@@ -99,10 +136,10 @@ jobs:
 
           PHRASES=("Debug:" "page budget ran out" "asked the store for" "Live check:" "asked the shop about")
           for phrase in "${PHRASES[@]}"; do
-            r="$(count "$RELEASE" "$phrase")"; r="${r:-0}"
+            r="$(count "$RELEASE_APP" "$phrase")"; r="${r:-0}"
             echo "| $phrase | $r | - | must be absent from the release build |" >> "$SUMMARY"
             if [ "$r" -ne 0 ]; then
-              echo "::error::found in the Release binary: \"$phrase\" ($r)"
+              echo "::error::found in the Release app: \"$phrase\" ($r)"
               failed=1
             fi
           done
@@ -113,4 +150,4 @@ jobs:
             exit 1
           fi
           echo "" >> "$SUMMARY"
-          echo "**Every control passed and no debug line is in the Release binary.**" >> "$SUMMARY"
+          echo "**Every control passed and no debug line is in the Release app.**" >> "$SUMMARY"
