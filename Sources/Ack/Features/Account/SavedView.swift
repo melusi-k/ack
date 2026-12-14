@@ -10,9 +10,13 @@ struct SavedView: View {
     @Environment(WishlistStore.self) private var wishlist
     let client: any StorefrontClient
 
-    /// The grid's column rule: a minimum so a card is readable and a maximum so one saved product is
-    /// a card the same size as any other, rather than one full-width banner.
-    static let columns = [GridItem(.adaptive(minimum: 150, maximum: 200), spacing: 16)]
+    /// The grid's column rule: always two columns. An adaptive grid gives a single saved product one
+    /// full-width column, which is the case a new shopper meets first; two fixed columns make one
+    /// saved product a card the same size as any other.
+    static let columns = [
+        GridItem(.flexible(), spacing: 16),
+        GridItem(.flexible(), spacing: 16)
+    ]
     private var columns: [GridItem] { Self.columns }
 
     var body: some View {
@@ -42,18 +46,17 @@ struct SavedView: View {
                     LazyVGrid(columns: columns, spacing: 20) {
                         ForEach(wishlist.products) { saved in
                             VStack(alignment: .leading, spacing: 6) {
-                                NavigationLink {
-                                    ProductDetailView(product: wishlist.current(saved) ?? saved)
-                                } label: {
-                                    // The heart is drawn on the card itself, so it sits on the photo's
-                                    // top corner whatever size the grid gives the card.
-                                    ProductCard(product: wishlist.current(saved) ?? saved)
-                                        .overlay(alignment: .topTrailing) {
-                                            SaveHeartButton(product: saved)
-                                                .padding(8)
-                                        }
+                                ZStack(alignment: .topTrailing) {
+                                    NavigationLink {
+                                        ProductDetailView(product: wishlist.current(saved) ?? saved)
+                                    } label: {
+                                        ProductCard(product: wishlist.current(saved) ?? saved)
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    SaveHeartButton(product: saved)
+                                        .padding(8)
                                 }
-                                .buttonStyle(.plain)
 
                                 if wishlist.isMissingFromShop(saved) {
                                     Text("No longer in the shop")
