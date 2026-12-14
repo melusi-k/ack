@@ -86,7 +86,7 @@ struct ContentView: View {
                     .toolbar(.hidden, for: .tabBar)
             }
             Tab("Account", systemImage: "person.crop.circle", value: ShopTab.account) {
-                AccountView()
+                AccountView(client: client)
                     .toolbar(.hidden, for: .tabBar)
             }
         }
