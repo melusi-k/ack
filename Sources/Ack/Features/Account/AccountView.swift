@@ -144,8 +144,26 @@ struct AccountView: View {
         if ProcessInfo.processInfo.arguments.contains("-captureSavedStale") {
             await seedStaleWishlistForCapture()
         }
+        if ProcessInfo.processInfo.arguments.contains("-captureSavedOne") {
+            await seedOneSavedProductForCapture()
+        }
         try? await Task.sleep(for: .seconds(4))
         path.append(AccountRoute.saved)
+    }
+
+    /// A hook for capturing the one-item case: saves a single product the shop really has, so the
+    /// grid is drawn with exactly one card. Debug builds only.
+    private func seedOneSavedProductForCapture() async {
+        func isFromTheStore(_ product: Product) -> Bool {
+            product.variants.contains { CartPermalink.numericVariantID($0.id) != nil }
+        }
+        var attempts = 0
+        while shop.products.filter(isFromTheStore).isEmpty, attempts < 30 {
+            try? await Task.sleep(for: .seconds(1))
+            attempts += 1
+        }
+        guard let product = shop.products.first(where: isFromTheStore) else { return }
+        wishlist.seedForCapture([product])
     }
 
     /// A hook for capturing a saved list that has been sitting on a phone: two real products, the
