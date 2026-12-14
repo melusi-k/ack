@@ -178,6 +178,7 @@ struct AccountView: View {
 }
 
 #Preview {
-    AccountView()
+    AccountView(client: FixtureStorefrontClient())
         .environment(WishlistStore(defaults: UserDefaults(suiteName: "preview") ?? .standard))
+        .environment(ShopStore(client: FixtureStorefrontClient(), isSampleCatalogue: true))
 }
