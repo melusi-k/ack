@@ -1,153 +1,24 @@
 import SwiftUI
 
-/// The "For You" rows on the home screen.
-///
-/// The reference app fills these rows from what it knows about the shopper. This app knows one thing
-/// about them: what they have saved on this phone. Everything else has no personalisation source, so
-/// each row is grounded in a real store collection and says where it came from, instead of dressing a
-/// plain collection up as a recommendation.
-struct ForYouRow: Identifiable, Hashable, Sendable {
-    /// The row's title, as the reference words it.
-    let title: String
-    /// Where the row's products actually come from. Shown under the title, so the row is not a claim
-    /// about the shopper that the app cannot back up.
-    let subtitle: String
-    /// The store collection the row draws from.
-    let collectionHandle: String
-
-    var id: String { collectionHandle }
-}
-
-extension ForYouRow {
-    /// "We found these styles for you": the store's current online promotion.
-    static let styles = ForYouRow(
-        title: "We found these styles for you",
-        subtitle: "From the store's 40% off selected styles",
-        collectionHandle: "promotions-online-only"
-    )
-
-    /// "For your little one": the kids department.
-    static let littleOne = ForYouRow(
-        title: "For your little one",
-        subtitle: "From the kids' shop",
-        collectionHandle: "kids"
-    )
-
-    /// "Must see looks we created for you": a styling collection the store publishes.
-    static let looks = ForYouRow(
-        title: "Must see looks we created for you",
-        subtitle: "Character heritage looks",
-        collectionHandle: "character-heritage-looks"
-    )
-
-    /// The rows that come from the store, in the reference's order, without the wishlist row, which
-    /// depends on what the shopper has saved.
-    static let fromTheStore: [ForYouRow] = [styles, littleOne, looks]
-
-    /// The store collection a wishlist row should draw from: the collection most of the saved
-    /// products belong to, so "similar to your items" means what it says. Nil when nothing is saved
-    /// or when the saved products share no collection the app can name.
-    static func wishlistHandle(from saved: [Product]) -> String? {
-        var counts: [String: Int] = [:]
-        for product in saved {
-            for handle in Set(product.collectionHandles) where handle.isEmpty == false {
-                counts[handle, default: 0] += 1
-            }
-        }
-        // The handle saved most often wins; ties go to the alphabetically first handle so the row
-        // does not change between launches for the same wishlist.
-        return counts.max { left, right in
-            left.value == right.value ? left.key > right.key : left.value < right.value
-        }?.key
-    }
-}
-
-/// The whole For You block: the three store rows in the reference's order, with the wishlist row in
-/// the position the reference puts it.
-struct ForYouSection: View {
-    let client: any StorefrontClient
-    @Environment(WishlistStore.self) private var wishlist
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            ForYouProductRow(row: .styles, client: client)
-            wishlistRow
-            ForYouProductRow(row: .littleOne, client: client)
-            ForYouProductRow(row: .looks, client: client)
-        }
-    }
-
-    @ViewBuilder
-    private var wishlistRow: some View {
-        let saved = wishlist.products
-        if let handle = ForYouRow.wishlistHandle(from: saved) {
-            ForYouProductRow(
-                title: "Similar to your items in wishlist",
-                subtitle: "Like the \(saved.count == 1 ? "item" : "items") you saved, from the same part of the shop",
-                collectionHandle: handle,
-                excluding: Set(saved.map(\.id)),
-                emptyMessage: "Nothing else in that part of the shop right now.",
-                client: client
-            )
-        } else {
-            ForYouProductRow(
-                title: "Similar to your items in wishlist",
-                subtitle: "Save something and this row fills with things like it",
-                collectionHandle: nil,
-                emptyMessage: "Save a product with the heart and this row shows things like it.",
-                client: client
-            )
-        }
-    }
-}
-
-/// One For You row: a title, the line that says where it came from, a See All link, and the products.
-struct ForYouProductRow: View {
-    let title: String
-    let subtitle: String
+/// A heading, a See All link and a row of products: the shape every product row on the home screen
+/// takes, including A-List Styles.
+struct HomeProductRow: View {
+    let heading: String
     let collectionHandle: String?
-    var excluding: Set<String> = []
-    var emptyMessage: String?
     let client: any StorefrontClient
     var limit: Int = 8
 
     @State private var products: [Product] = []
     @State private var hasFailed = false
-
-    init(row: ForYouRow, client: any StorefrontClient) {
-        self.title = row.title
-        self.subtitle = row.subtitle
-        self.collectionHandle = row.collectionHandle
-        self.client = client
-    }
-
-    init(
-        title: String,
-        subtitle: String,
-        collectionHandle: String?,
-        excluding: Set<String> = [],
-        emptyMessage: String? = nil,
-        client: any StorefrontClient
-    ) {
-        self.title = title
-        self.subtitle = subtitle
-        self.collectionHandle = collectionHandle
-        self.excluding = excluding
-        self.emptyMessage = emptyMessage
-        self.client = client
-    }
+    /// True once the store has answered, so an empty row can say it is empty instead of waiting.
+    @State private var hasLoaded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(BrandTokens.Typography.title)
-                        .foregroundStyle(BrandTokens.ColorRole.textPrimary)
-                    Text(subtitle)
-                        .font(BrandTokens.Typography.caption)
-                        .foregroundStyle(BrandTokens.ColorRole.textSecondary)
-                }
+                Text(heading)
+                    .font(BrandTokens.Typography.title)
+                    .foregroundStyle(BrandTokens.ColorRole.textPrimary)
 
                 Spacer(minLength: 12)
 
@@ -162,21 +33,15 @@ struct ForYouProductRow: View {
             }
             .padding(.horizontal)
 
-            if hasFailed {
-                Text("These products could not be loaded.")
+            if hasFailed || products.isEmpty {
+                // A shelf with no cards says which state it is in: still coming, empty, or failed.
+                // A row that keeps a spinner after the store has answered leaves the shopper waiting
+                // on nothing, with no way to tell it from a slow connection.
+                Text(placeholder.text)
                     .font(BrandTokens.Typography.caption)
                     .foregroundStyle(BrandTokens.ColorRole.textSecondary)
                     .padding(.horizontal)
-            } else if products.isEmpty {
-                if let emptyMessage {
-                    Text(emptyMessage)
-                        .font(BrandTokens.Typography.caption)
-                        .foregroundStyle(BrandTokens.ColorRole.textSecondary)
-                        .padding(.horizontal)
-                } else {
-                    ProgressView()
-                        .padding(.horizontal)
-                }
+                    .accessibilityIdentifier("home-row-placeholder")
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 12) {
@@ -195,15 +60,76 @@ struct ForYouProductRow: View {
     }
 
     private func load() async {
-        guard let collectionHandle else { return }
+        guard let collectionHandle else {
+            hasFailed = true
+            hasLoaded = true
+            return
+        }
         do {
-            let page = try await client.products(inCollection: collectionHandle, filter: ProductFilter(), first: limit, after: nil)
-            products = page.products.filter { excluding.contains($0.id) == false }
+            products = try await client.products(inCollection: collectionHandle, filter: ProductFilter(), first: limit, after: nil).products
+            hasLoaded = true
         } catch is CancellationError {
-            // The row left the screen before the store answered. Nothing failed.
+            // The row left the screen before the store answered. Nothing failed, and the row loads
+            // again when it comes back, so it must not leave a failure line behind.
             return
         } catch {
             hasFailed = true
+            hasLoaded = true
         }
+    }
+
+    /// What the row says under its heading while it has no cards to draw.
+    private var placeholder: ShelfPlaceholder {
+        ShelfPlaceholder(
+            hasLoaded: hasLoaded,
+            hasFailed: hasFailed,
+            emptyMessage: "Nothing in this collection right now."
+        )
+    }
+}
+
+/// One product in a row: the picture, the name, and the price with the old price struck through when
+/// the store marks the product down.
+struct HomeProductCard: View {
+    let product: Product
+
+    private var display: HomePrice.Display {
+        HomePrice.display(price: product.price, compareAt: product.compareAtPrice)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            AsyncImage(url: product.imageURL) { phase in
+                if case .success(let image) = phase {
+                    image.resizable().scaledToFill()
+                } else {
+                    BrandTokens.ColorRole.surfaceRaised
+                }
+            }
+            .frame(width: 132, height: 176)
+            .clipShape(RoundedRectangle(cornerRadius: BrandTokens.Radius.medium))
+
+            Text(product.title)
+                .font(BrandTokens.Typography.caption)
+                .foregroundStyle(BrandTokens.ColorRole.textPrimary)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+
+            HStack(spacing: 6) {
+                Text(display.price)
+                    .font(BrandTokens.Typography.caption.weight(.semibold))
+                    .foregroundStyle(display.isReduced ? BrandTokens.ColorRole.sale : BrandTokens.ColorRole.textPrimary)
+
+                if let wasPrice = display.wasPrice {
+                    Text(wasPrice)
+                        .font(BrandTokens.Typography.caption)
+                        .foregroundStyle(BrandTokens.ColorRole.textSecondary)
+                        .strikethrough()
+                }
+            }
+        }
+        .frame(width: 132, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(display.accessibilityLabel(for: product.title))
     }
 }
