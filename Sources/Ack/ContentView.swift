@@ -48,6 +48,7 @@ struct ContentView: View {
 
     #if DEBUG
     @State private var isCapturingBag = false
+    @State private var isAuditingPills = false
     @State private var appliedCaptureDepartment = false
     @State private var appliedCaptureDrawer = false
     @State private var appliedCaptureSaved = false
@@ -110,6 +111,9 @@ struct ContentView: View {
         .fullScreenCover(isPresented: $isCapturingBag) {
             BagView()
         }
+        .fullScreenCover(isPresented: $isAuditingPills) {
+            PillAuditView(lines: shop.pillAuditLines)
+        }
         .task { await openTabForCapture() }
         .task { openProductForUITest() }
         .task { await runSubsetCheckForCapture() }
@@ -119,6 +123,7 @@ struct ContentView: View {
         .task { await openDrawerForCapture() }
         .task { await seedSavedForCapture() }
         .task { await openDepartmentForCapture() }
+        .task { await auditPillsForCapture() }
         #endif
         // Last in the chain, so the capture covers above inherit it as well.
         .environment(reselection)
@@ -419,6 +424,15 @@ struct ContentView: View {
     /// A hook for capturing the catalogue on CI: launched with `-captureDepartment <handle>`, the
     /// app opens that collection's catalogue. Debug builds only, and with the argument absent
     /// nothing happens.
+    /// A hook for capturing the pill audit on CI: launched with `-capturePillAudit`, the app asks the
+    /// store about every handle the pill row uses and then shows every answer on one screen. Debug
+    /// builds only, and with the argument absent nothing is asked.
+    private func auditPillsForCapture() async {
+        guard ProcessInfo.processInfo.arguments.contains("-capturePillAudit") else { return }
+        await shop.runPillAuditForCapture()
+        isAuditingPills = true
+    }
+
     private func openDepartmentForCapture() async {
         guard
             appliedCaptureDepartment == false,

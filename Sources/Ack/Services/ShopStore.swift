@@ -136,6 +136,9 @@ final class ShopStore {
     }
 
     #if DEBUG
+    /// Every pill's answer from the store, for the capture that proves the row opens products.
+    private(set) var pillAuditLines: [PillAuditLine] = []
+
     /// What the last size-filtered search asked the store for and how it ended. Debug builds only: a
     /// capture photographs it, so a screenshot of a size search carries the proof that the search read
     /// past the first page rather than a claim that it did.
@@ -879,3 +882,88 @@ final class ShopStore {
         return nil
     }
 }
+
+#if DEBUG
+/// One line of the pill audit: the site's wording, the handle the grid asks the store for, and
+/// what the store answered for that handle.
+struct PillAuditLine: Identifiable, Hashable, Sendable {
+    let title: String
+    let handle: String
+    let answer: String
+
+    var id: String { handle }
+}
+
+extension ShopStore {
+    /// Every handle the pill row and its subcategory row ask the store for, in the order they
+    /// appear on screen. One list, so the audit cannot quietly cover less than the row does.
+    static var pillAuditHandles: [(title: String, handle: String)] {
+        ShopNavigation.departments.flatMap { department in
+            [(department.title, department.handle)]
+                + department.subcategories.map { ($0.title, $0.handle) }
+        }
+    }
+
+    /// The line one handle gets, from what the store answered.
+    static func pillAuditAnswer(for page: ProductPage?, error: String? = nil) -> String {
+        if let error { return "failed: \(error)" }
+        guard let page else { return "not asked" }
+        if page.collectionMissing { return "not in this channel" }
+        if page.products.isEmpty { return "0 products" }
+        return page.hasNextPage ? "\(page.products.count)+ products" : "\(page.products.count) products"
+    }
+
+    /// Asks the store about every pill, one at a time, and keeps every answer, so one screen can
+    /// answer for all of them. Anything that failed or came back empty is asked a second time:
+    /// a slow answer is not an empty shelf, and the second answer says it was the second.
+    func runPillAuditForCapture() async {
+        guard let client else {
+            pillAuditLines = Self.pillAuditHandles.map {
+                PillAuditLine(title: $0.title, handle: $0.handle, answer: "no store connection")
+            }
+            return
+        }
+        var lines: [PillAuditLine] = []
+        for entry in Self.pillAuditHandles {
+            lines.append(
+                PillAuditLine(
+                    title: entry.title,
+                    handle: entry.handle,
+                    answer: await Self.askStoreForPillAudit(client, handle: entry.handle)
+                )
+            )
+        }
+        for index in lines.indices {
+            let first = lines[index].answer
+            let worthAskingAgain = first == "0 products"
+                || first == "not in this channel"
+                || first.hasPrefix("failed")
+            guard worthAskingAgain else { continue }
+            let again = await Self.askStoreForPillAudit(client, handle: lines[index].handle)
+            if again != first {
+                lines[index] = PillAuditLine(
+                    title: lines[index].title,
+                    handle: lines[index].handle,
+                    answer: "\(again) (second pass)"
+                )
+            }
+        }
+        pillAuditLines = lines
+    }
+
+    /// One handle, asked through the same store call the Shop grid uses.
+    private static func askStoreForPillAudit(_ client: StorefrontClient, handle: String) async -> String {
+        do {
+            let page = try await client.products(
+                inCollection: handle,
+                filter: ProductFilter(),
+                first: 1,
+                after: nil
+            )
+            return pillAuditAnswer(for: page)
+        } catch {
+            return "failed: \(Self.message(for: error))"
+        }
+    }
+}
+#endif
