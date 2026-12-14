@@ -456,6 +456,15 @@ struct ContentView: View {
                 // image, so a capture does not depend on a handle the workflow had to guess and does
                 // not photograph a product the store has no picture for. With no image anywhere it
                 // falls back to the first product rather than opening nothing.
+                if ProcessInfo.processInfo.arguments.contains("-captureMixedStockProduct") {
+                    // A product the store has some sizes of and not others, so a capture shows the
+                    // size chooser doing its real job rather than a list that is all one answer.
+                    return shop.products.first { product in
+                        product.imageURL != nil
+                            && product.availableSizes.isEmpty == false
+                            && product.availableSizes.count < product.sizes.count
+                    }
+                }
                 guard wantsFirstProduct else { return nil }
                 return shop.products.first { $0.imageURL != nil } ?? shop.products.first
             },
