@@ -393,7 +393,7 @@ private struct BagLineRow: View {
     private var summary: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(line.product.title)
-                .lineLimit(2)
+                .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
             Text(line.size)
                 .font(.caption)
