@@ -190,9 +190,16 @@ struct ShopView: View {
     @ViewBuilder
     private var catalogueContent: some View {
         if shop.products.isEmpty, case .loading = shop.catalogueState {
-            ProgressView("Loading the shop")
+            // A sentence rather than a spinner: the shopper should be able to read what is happening
+            // while the shop answers, in the same voice as the empty and failed states below.
+            Text("Getting the shop's products…")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 48)
+                .padding(.horizontal)
+                .accessibilityIdentifier("shop-loading-note")
         } else if shop.products.isEmpty, case .failed(let message) = shop.catalogueState {
             failureView(message)
         } else if case .collectionUnavailable = shop.catalogueState {

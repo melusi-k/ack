@@ -113,6 +113,8 @@ struct ForYouProductRow: View {
 
     @State private var products: [Product] = []
     @State private var hasFailed = false
+    /// True once the store has answered, so an empty row can say it is empty instead of waiting.
+    @State private var hasLoaded = false
 
     init(row: ForYouRow, client: any StorefrontClient) {
         self.title = row.title
@@ -162,21 +164,14 @@ struct ForYouProductRow: View {
             }
             .padding(.horizontal)
 
-            if hasFailed {
-                Text("These products could not be loaded.")
+            if hasFailed || products.isEmpty {
+                // One sentence for every empty case: still coming, empty in this row's own words,
+                // or failed. Nothing here waits on a spinner the store has already answered.
+                Text(placeholder.text)
                     .font(BrandTokens.Typography.caption)
                     .foregroundStyle(BrandTokens.ColorRole.textSecondary)
                     .padding(.horizontal)
-            } else if products.isEmpty {
-                if let emptyMessage {
-                    Text(emptyMessage)
-                        .font(BrandTokens.Typography.caption)
-                        .foregroundStyle(BrandTokens.ColorRole.textSecondary)
-                        .padding(.horizontal)
-                } else {
-                    ProgressView()
-                        .padding(.horizontal)
-                }
+                    .accessibilityIdentifier("for-you-row-placeholder")
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 12) {
@@ -195,15 +190,29 @@ struct ForYouProductRow: View {
     }
 
     private func load() async {
-        guard let collectionHandle else { return }
+        guard let collectionHandle else {
+            hasLoaded = true
+            return
+        }
         do {
             let page = try await client.products(inCollection: collectionHandle, filter: ProductFilter(), first: limit, after: nil)
             products = page.products.filter { excluding.contains($0.id) == false }
+            hasLoaded = true
         } catch is CancellationError {
             // The row left the screen before the store answered. Nothing failed.
             return
         } catch {
             hasFailed = true
+            hasLoaded = true
         }
+    }
+
+    /// What the row says under its title while it has no cards to draw.
+    private var placeholder: ShelfPlaceholder {
+        ShelfPlaceholder(
+            hasLoaded: hasLoaded,
+            hasFailed: hasFailed,
+            emptyMessage: emptyMessage ?? "Nothing in this collection right now."
+        )
     }
 }

@@ -14,6 +14,8 @@ struct BagView: View {
     @State private var movedWasAlreadySaved = false
     /// What to say when the wishlist would not take the line, so the shopper knows why it stayed.
     @State private var moveFailure: String?
+    /// The line the shopper just took out of the bag, so the removal can be undone.
+    @State private var removedLine: BagLine?
     /// Measured height of the checkout bar, so the list can end above it.
     @State private var checkoutBarHeight: CGFloat = 0
     @State private var checkoutFailure: String?
@@ -42,7 +44,11 @@ struct BagView: View {
                     List {
                         Section {
                             ForEach(shop.bag) { line in
-                                BagLineRow(line: line, onSaveForLater: { moveToWishlist(line) })
+                                BagLineRow(
+                                    line: line,
+                                    onSaveForLater: { moveToWishlist(line) },
+                                    onRemove: { removeLine(line) }
+                                )
                                     .id(line.id)
                             }
                             .onDelete(perform: delete)
@@ -60,6 +66,20 @@ struct BagView: View {
                                     .foregroundStyle(.secondary)
                                     .textCase(nil)
                                     .accessibilityIdentifier("bag-moved-to-wishlist")
+                                }
+                                if let removedLine {
+                                    // A visible Remove is easier to hit by accident than the swipe it
+                                    // replaced, so taking a line out of the bag says so and offers the
+                                    // way back in the same breath, like Save for later does.
+                                    HStack(spacing: 8) {
+                                        Text("Removed from your bag.")
+                                        Button("Undo") { undoRemove(removedLine) }
+                                            .accessibilityIdentifier("bag-undo-remove")
+                                    }
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .textCase(nil)
+                                    .accessibilityIdentifier("bag-line-removed")
                                 }
                                 if let moveFailure {
                                     Text(moveFailure)
@@ -147,6 +167,11 @@ struct BagView: View {
             .task {
                 #if DEBUG
                 await moveFirstLineForCapture()
+                #endif
+            }
+            .task {
+                #if DEBUG
+                await removeUnbuyableLineForCapture()
                 #endif
             }
             .task {
@@ -341,7 +366,32 @@ struct BagView: View {
         guard let line = shop.bag.first else { return }
         moveToWishlist(line)
     }
+    /// A hook for capturing the removal and its Undo on CI: launched with `-captureBagRemove`,
+    /// the bag takes its first line that cannot be bought out once it has drawn, so the shot carries
+    /// the confirmation and the way back. Debug builds only.
+    private func removeUnbuyableLineForCapture() async {
+        guard ProcessInfo.processInfo.arguments.contains("-captureBagRemove") else { return }
+        var attempts = 0
+        while shop.bag.isEmpty, attempts < 30 {
+            try? await Task.sleep(for: .seconds(1))
+            attempts += 1
+        }
+        guard let line = shop.bag.first(where: { $0.isOutOfStock || shop.isMissingFromShop($0) }) else { return }
+        removeLine(line)
+    }
     #endif
+
+    /// Takes a line out of the bag and keeps it, so the header can offer the way back.
+    private func removeLine(_ line: BagLine) {
+        removedLine = line
+        shop.remove(lineIDs: [line.id])
+    }
+
+    /// Puts a removed line back, with the quantity it had.
+    private func undoRemove(_ line: BagLine) {
+        shop.restore(line)
+        removedLine = nil
+    }
 
     private func delete(at offsets: IndexSet) {
         let ids = Set(offsets.map { shop.bag[$0].id })
@@ -354,6 +404,9 @@ private struct BagLineRow: View {
     /// What the visible "Save for later" button does. A tap, not a hidden swipe: a gesture a shopper
     /// has to know about is not simple.
     let onSaveForLater: () -> Void
+    /// What the visible Remove does on a line that cannot be bought: takes it out of the bag and
+    /// leaves the way back in the bag's own header.
+    let onRemove: () -> Void
 
     @Environment(ShopStore.self) private var shop
 
@@ -370,17 +423,40 @@ private struct BagLineRow: View {
                 .accessibilityIdentifier("bag-line-open")
                 .accessibilityLabel("Open \(line.product.title), size \(line.size)")
                 Spacer()
-                Stepper(
-                    "Quantity",
-                    value: Binding(
-                        get: { line.quantity },
-                        set: { shop.setQuantity($0, for: line.id) }
-                    ),
-                    in: 0...quantityCeiling
-                )
-                .labelsHidden()
-                .disabled(shop.isMissingFromShop(line))
-                .accessibilityLabel("Quantity for \(line.product.title), size \(line.size)")
+                if line.isOutOfStock || shop.isMissingFromShop(line) {
+                    // A line that cannot be bought has no working stepper, and a stepper shows no
+                    // count, so the number is written out where the control would be: without it the
+                    // bag's own "3 items" cannot be reconciled from the rows. The visible Remove is
+                    // what takes the line out of the bag now that the stepper cannot, so a line that
+                    // cannot be bought still leaves in one tap rather than a hidden swipe.
+                    VStack(spacing: 6) {
+                        Text("\(line.quantity)")
+                            .font(.subheadline)
+                            .monospacedDigit()
+                            .accessibilityIdentifier("bag-line-quantity")
+                            .accessibilityLabel("Quantity \(line.quantity), cannot be changed")
+                        Button("Remove") {
+                            onRemove()
+                        }
+                        .font(.caption)
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(BrandTokens.ColorRole.accent)
+                        .accessibilityIdentifier("bag-line-remove")
+                        .accessibilityLabel("Remove \(line.product.title), size \(line.size) from the bag")
+                    }
+                    .frame(minWidth: 44, alignment: .trailing)
+                } else {
+                    Stepper(
+                        "Quantity",
+                        value: Binding(
+                            get: { line.quantity },
+                            set: { shop.setQuantity($0, for: line.id) }
+                        ),
+                        in: 0...quantityCeiling
+                    )
+                    .labelsHidden()
+                    .accessibilityLabel("Quantity for \(line.product.title), size \(line.size)")
+                }
             }
             saveForLaterButton
         }

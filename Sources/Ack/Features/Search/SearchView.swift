@@ -46,8 +46,14 @@ struct SearchView: View {
                 description: Text("Type what you are looking for, or narrow the catalogue with filters.")
             )
         case .searching:
-            ProgressView("Searching the shop")
+            // A sentence rather than a spinner, in the same voice as the empty and failed states.
+            Text("Looking through the shop…")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.horizontal)
+                .accessibilityIdentifier("search-loading-note")
         case .failed(let message):
             VStack(spacing: 12) {
                 ContentUnavailableView(

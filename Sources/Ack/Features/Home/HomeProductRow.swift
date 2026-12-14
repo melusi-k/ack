@@ -10,6 +10,8 @@ struct HomeProductRow: View {
 
     @State private var products: [Product] = []
     @State private var hasFailed = false
+    /// True once the store has answered, so an empty row can say it is empty instead of waiting.
+    @State private var hasLoaded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -31,14 +33,15 @@ struct HomeProductRow: View {
             }
             .padding(.horizontal)
 
-            if hasFailed {
-                Text("These products could not be loaded.")
+            if hasFailed || products.isEmpty {
+                // A shelf with no cards says which state it is in: still coming, empty, or failed.
+                // A row that keeps a spinner after the store has answered leaves the shopper waiting
+                // on nothing, with no way to tell it from a slow connection.
+                Text(placeholder.text)
                     .font(BrandTokens.Typography.caption)
                     .foregroundStyle(BrandTokens.ColorRole.textSecondary)
                     .padding(.horizontal)
-            } else if products.isEmpty {
-                ProgressView()
-                    .padding(.horizontal)
+                    .accessibilityIdentifier("home-row-placeholder")
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 12) {
@@ -59,17 +62,29 @@ struct HomeProductRow: View {
     private func load() async {
         guard let collectionHandle else {
             hasFailed = true
+            hasLoaded = true
             return
         }
         do {
             products = try await client.products(inCollection: collectionHandle, filter: ProductFilter(), first: limit, after: nil).products
+            hasLoaded = true
         } catch is CancellationError {
             // The row left the screen before the store answered. Nothing failed, and the row loads
             // again when it comes back, so it must not leave a failure line behind.
             return
         } catch {
             hasFailed = true
+            hasLoaded = true
         }
+    }
+
+    /// What the row says under its heading while it has no cards to draw.
+    private var placeholder: ShelfPlaceholder {
+        ShelfPlaceholder(
+            hasLoaded: hasLoaded,
+            hasFailed: hasFailed,
+            emptyMessage: "Nothing in this collection right now."
+        )
     }
 }
 
