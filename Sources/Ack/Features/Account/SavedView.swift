@@ -38,13 +38,12 @@ struct SavedView: View {
 
                     LazyVGrid(columns: columns, spacing: 20) {
                         ForEach(wishlist.products) { saved in
-                            let product = wishlist.current(saved) ?? saved
                             VStack(alignment: .leading, spacing: 6) {
                                 ZStack(alignment: .topTrailing) {
                                     NavigationLink {
-                                        ProductDetailView(product: product)
+                                        ProductDetailView(product: wishlist.current(saved) ?? saved)
                                     } label: {
-                                        ProductCard(product: product)
+                                        ProductCard(product: wishlist.current(saved) ?? saved)
                                     }
                                     .buttonStyle(.plain)
 
