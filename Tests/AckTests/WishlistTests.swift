@@ -115,7 +115,8 @@ struct WishlistTests {
         await wishlist.refresh(using: SavedStorefrontClient(answer: [now]))
 
         #expect(wishlist.current(Self.product(id: "a"))?.price == Decimal(129.95))
-        #expect(wishlist.priceNote(for: Self.product(id: "a")) == "Saved at R149.95")
+        // Built from the app's own formatter, so the test cannot drift from how the price is written.
+        #expect(wishlist.priceNote(for: Self.product(id: "a")) == "Saved at \(Money.zar(Decimal(149.95)))")
         #expect(wishlist.isMissingFromShop(Self.product(id: "a")) == false)
         #expect(wishlist.refreshNote == nil)
     }
