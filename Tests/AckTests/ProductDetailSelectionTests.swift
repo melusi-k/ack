@@ -25,6 +25,22 @@ struct ProductDetailSelectionTests {
         ProductVariant(id: "v-\(size)", size: size, isAvailable: available, quantityAvailable: quantity)
     }
 
+    @Test func thePageShowsSizesInTheOrderAShopperReadsThem() {
+        let subject = product(
+            sizes: ["10-11 YRS", "7-8 YRS", "9-10 YRS", "8-9 YRS"],
+            variants: [
+                variant("10-11 YRS", available: true, quantity: 4),
+                variant("7-8 YRS", available: true, quantity: 4),
+                variant("9-10 YRS", available: false),
+                variant("8-9 YRS", available: true, quantity: 4)
+            ]
+        )
+        let selection = ProductSelection(product: subject)
+
+        #expect(selection.sizes == ["7-8 YRS", "8-9 YRS", "9-10 YRS", "10-11 YRS"])
+        #expect(selection.unavailableSizes == ["9-10 YRS"])
+    }
+
     @Test func anUnavailableSizeCannotBeChosen() {
         let subject = product(variants: [
             variant("S", available: true, quantity: 4),
