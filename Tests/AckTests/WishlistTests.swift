@@ -166,6 +166,30 @@ struct WishlistTests {
         #expect(wishlist.hasRefreshed == false)
     }
 
+    // MARK: - Saving from the bag
+
+    @Test @MainActor func savingForLaterAddsWithoutTogglingOff() {
+        let wishlist = WishlistStore(defaults: Self.defaults())
+
+        #expect(wishlist.add(Self.product(id: "a")) == true)
+        #expect(wishlist.count == 1)
+        // Saving the same product again must not take it off the list, which is what the heart does.
+        #expect(wishlist.add(Self.product(id: "a")) == true)
+        #expect(wishlist.count == 1)
+        #expect(wishlist.contains(Self.product(id: "a")))
+    }
+
+    @Test @MainActor func undoingAMovePutsTheLineBackAsItWas() {
+        let store = ShopStore(products: [])
+        let line = BagLine(product: Self.product(id: "a"), size: "M", quantity: 2, stockLimit: 5)
+
+        store.restore(line)
+
+        #expect(store.bag.count == 1)
+        #expect(store.bag.first?.quantity == 2)
+        #expect(store.bag.first?.stockLimit == 5)
+    }
+
     // MARK: - Fixtures
 
     private static func defaults() -> UserDefaults {
