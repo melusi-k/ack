@@ -116,6 +116,16 @@ struct ProductDetailView: View {
                 if selection.requiresSize {
                     sizePicker
                 }
+
+                // At an accessibility text size the pinned bar carries only the button, so the line
+                // that says what the button will do lives here, where it can be read by scrolling.
+                if dynamicTypeSize.isAccessibilitySize, let note = addBarNote {
+                    Text(note)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal)
+                        .accessibilityIdentifier("add-bar-note")
+                }
             }
             .padding(.vertical)
         }
@@ -396,7 +406,7 @@ struct ProductDetailView: View {
             .disabled(selection.isSoldOut)
             .accessibilityIdentifier("add-to-bag")
 
-            if let note = addBarNote {
+            if let note = addBarNote, dynamicTypeSize.isAccessibilitySize == false {
                 Text(note)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
