@@ -1,0 +1,46 @@
+import Foundation
+import SwiftUI
+import Testing
+@testable import Ack
+
+/// How a size the store cannot sell is drawn.
+///
+/// The strike-through is the default at the sizes the shop is normally read at. At an accessibility
+/// text size it is dropped, because a line through a muted label at that size reads as damage rather
+/// than as "sold out", and the words say it instead. These tests pin the rule, so a change that puts
+/// the strike back at the largest size fails here rather than in a screenshot.
+struct SizeTileStyleTests {
+
+    @Test func aSoldOutSizeIsStruckThroughAtTheNormalSizes() {
+        for size in [DynamicTypeSize.small, .large, .xxxLarge] {
+            #expect(
+                SizeTileStyle.strikesThrough(isAvailable: false, dynamicTypeSize: size),
+                "A sold out size lost its strike at \(size)"
+            )
+            #expect(
+                SizeTileStyle.saysSoldOut(isAvailable: false, dynamicTypeSize: size) == false,
+                "A sold out size said 'Sold out' in words at \(size), where the strike already says it"
+            )
+        }
+    }
+
+    @Test func aSoldOutSizeSaysSoInWordsAtTheAccessibilitySizes() {
+        for size in [DynamicTypeSize.accessibility1, .accessibility3, .accessibilityExtraExtraExtraLarge] {
+            #expect(
+                SizeTileStyle.strikesThrough(isAvailable: false, dynamicTypeSize: size) == false,
+                "A sold out size kept its strike at \(size), where the strike reads as damage"
+            )
+            #expect(
+                SizeTileStyle.saysSoldOut(isAvailable: false, dynamicTypeSize: size),
+                "A sold out size said nothing in words at \(size)"
+            )
+        }
+    }
+
+    @Test func aSizeTheStoreCanSellIsNeverStruckOrCalledSoldOut() {
+        for size in [DynamicTypeSize.large, .accessibilityExtraExtraExtraLarge] {
+            #expect(SizeTileStyle.strikesThrough(isAvailable: true, dynamicTypeSize: size) == false)
+            #expect(SizeTileStyle.saysSoldOut(isAvailable: true, dynamicTypeSize: size) == false)
+        }
+    }
+}
