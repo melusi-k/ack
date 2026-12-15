@@ -10,6 +10,39 @@ one stays as the record of what we thought at the time.
 Everything before this file was reconstructed on 12 December 2026 from the issues, the pull
 requests and the conversations that made the decision. Each entry names its source.
 
+## D-15. The layout holds at the largest text size
+
+15 December 2026.
+
+Four faults found by photographing the app at the largest accessibility text size, none of them
+visible at the default size: the tab bar's titles wrapped, collided and spilled out of the bar over
+the screen behind it; the department grid cut its names down to "Wo..." and "Co..."; the notice card
+covered the pill row; and the size chips wrapped their labels onto four lines and outside the chip.
+
+What changed:
+
+- The tab bar drops its titles at accessibility sizes and keeps the icons, which are the same size at
+  every setting. The bar keeps its height, and each title still reaches VoiceOver through the item's
+  own label.
+- The department grid drops from five columns to two, and a name wraps onto a second line rather than
+  being cut.
+- The notice is the first item in the feed instead of a card floating over it, so it covers nothing
+  at any size.
+- The size chips widen from 64 to 150 points at accessibility sizes, so a size wraps inside its chip
+  rather than spilling out of it.
+
+Rejected: shrinking the text until it fits, which is the fault rather than the fix, and keeping the
+notice floating with a fixed offset above the pills, which only clears them at the size it was
+measured at.
+
+Asserted, not only photographed: `testTheLayoutHoldsAtTheLargestTextSize` fails if the bar grows
+past 110 points, if two tab items overlap, if a department tile is narrower than 150 points or too
+short for its name, if the notice reaches into the pill row, or if the A-List panel is shorter than
+200 points at that size.
+
+Revisit if: the reference app turns out to drop its tab titles at large sizes too, which would make
+this a match rather than a departure.
+
 ## D-14. The home notice clears the wordmark, and a sold-out size keeps its contrast
 
 15 December 2026.
