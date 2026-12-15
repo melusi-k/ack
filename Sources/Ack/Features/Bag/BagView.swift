@@ -18,6 +18,11 @@ struct BagView: View {
     @State private var removedLine: BagLine?
     /// Measured height of the checkout bar, so the list can end above it.
     @State private var checkoutBarHeight: CGFloat = 0
+
+    /// At an accessibility text size the pinned bar cannot carry four sentences and the button at
+    /// once: it took the whole screen and cut its own copy to "...". The bar keeps the total and the
+    /// button, and the sentences move into the list.
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var checkoutFailure: String?
     /// Set once the store's checkout reports completion, and only when the bag clear actually
     /// happened, so a repeated completion cannot show the confirmation twice.
@@ -111,6 +116,9 @@ struct BagView: View {
                             if let notice = shop.bagNotice {
                                 Text(notice.message)
                                     .foregroundStyle(.secondary)
+                            }
+                            if dynamicTypeSize.isAccessibilitySize {
+                                checkoutExplanations
                             }
                         }
                     }
@@ -264,6 +272,35 @@ struct BagView: View {
                 Text(Money.zar(shop.bagTotal))
                     .font(.headline)
             }
+            if dynamicTypeSize.isAccessibilitySize == false {
+                checkoutExplanations
+            }
+            Button(shop.handoff.buttonTitle) {
+                isPresentingCheckout = true
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .frame(maxWidth: .infinity)
+            .disabled(shop.canStartCheckout == false)
+            .accessibilityHint(shop.handoff.message)
+            .accessibilityIdentifier("bag-checkout")
+            if dynamicTypeSize.isAccessibilitySize == false {
+                Text(shop.handoff.message)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .padding()
+        .background(BrandTokens.ColorRole.surface)
+        .overlay(alignment: .top) { Divider() }
+    }
+
+    /// What the bag cannot do and why, in the shopper's words. Drawn in the pinned bar at the
+    /// default text size, and in the list at an accessibility size.
+    @ViewBuilder
+    private var checkoutExplanations: some View {
+        VStack(spacing: 10) {
             if shop.bagTotalNotCounted > 0 {
                 // The total is what can be bought, so it says what it leaves out and why.
                 Text("The total does not include \(Money.zar(shop.bagTotalNotCounted)) for the \(unavailableCountWord) that cannot be bought.")
@@ -290,22 +327,7 @@ struct BagView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
-            Button(shop.handoff.buttonTitle) {
-                isPresentingCheckout = true
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .frame(maxWidth: .infinity)
-            .disabled(shop.canStartCheckout == false)
-            .accessibilityHint(shop.handoff.message)
-            Text(shop.handoff.message)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
         }
-        .padding()
-        .background(BrandTokens.ColorRole.surface)
-        .overlay(alignment: .top) { Divider() }
     }
 
     /// "line" or "lines", for the sentence under the total.
@@ -410,55 +432,89 @@ private struct BagLineRow: View {
 
     @Environment(ShopStore.self) private var shop
 
+    /// At an accessibility text size the thumbnail, the title and the stepper cannot share one row:
+    /// the title is squeezed into a column three words wide and wraps to "Tou / ghe / es...". The row
+    /// stacks instead, so the title gets the full width and the control sits under it.
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center, spacing: 12) {
-                NavigationLink(value: ShopRoute.product(line.product)) {
-                    HStack(alignment: .center, spacing: 12) {
-                        thumbnail
-                        summary
-                    }
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 12) {
+                    openProduct
+                    quantityControl
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("bag-line-open")
-                .accessibilityLabel("Open \(line.product.title), size \(line.size)")
-                Spacer()
-                if line.isOutOfStock || shop.isMissingFromShop(line) {
-                    // A line that cannot be bought has no working stepper, and a stepper shows no
-                    // count, so the number is written out where the control would be: without it the
-                    // bag's own "3 items" cannot be reconciled from the rows. The visible Remove is
-                    // what takes the line out of the bag now that the stepper cannot, so a line that
-                    // cannot be bought still leaves in one tap rather than a hidden swipe.
-                    VStack(spacing: 6) {
-                        Text("\(line.quantity)")
-                            .font(.subheadline)
-                            .monospacedDigit()
-                            .accessibilityIdentifier("bag-line-quantity")
-                            .accessibilityLabel("Quantity \(line.quantity), cannot be changed")
-                        Button("Remove") {
-                            onRemove()
-                        }
-                        .font(.caption)
-                        .buttonStyle(.borderless)
-                        .foregroundStyle(BrandTokens.ColorRole.accent)
-                        .accessibilityIdentifier("bag-line-remove")
-                        .accessibilityLabel("Remove \(line.product.title), size \(line.size) from the bag")
-                    }
-                    .frame(minWidth: 44, alignment: .trailing)
-                } else {
-                    Stepper(
-                        "Quantity",
-                        value: Binding(
-                            get: { line.quantity },
-                            set: { shop.setQuantity($0, for: line.id) }
-                        ),
-                        in: 0...quantityCeiling
-                    )
-                    .labelsHidden()
-                    .accessibilityLabel("Quantity for \(line.product.title), size \(line.size)")
+            } else {
+                HStack(alignment: .center, spacing: 12) {
+                    openProduct
+                    Spacer()
+                    quantityControl
                 }
             }
             saveForLaterButton
+        }
+    }
+
+    /// The way back into the product: the store's photo and the line's words, which open the page.
+    ///
+    /// At an accessibility text size the photo keeps its place but not its column: beside the words it
+    /// took enough width that the title split a word down the middle ("Toughee / s"), so there it sits
+    /// above them and the words get the width of the row.
+    private var openProduct: some View {
+        NavigationLink(value: ShopRoute.product(line.product)) {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
+                    thumbnail
+                    summary
+                }
+            } else {
+                HStack(alignment: .center, spacing: 12) {
+                    thumbnail
+                    summary
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("bag-line-open")
+        .accessibilityLabel("Open \(line.product.title), size \(line.size)")
+    }
+
+    /// The quantity, and the way out of the bag for a line that cannot be bought.
+    @ViewBuilder
+    private var quantityControl: some View {
+        if line.isOutOfStock || shop.isMissingFromShop(line) {
+            // A line that cannot be bought has no working stepper, and a stepper shows no
+            // count, so the number is written out where the control would be: without it the
+            // bag's own "3 items" cannot be reconciled from the rows. The visible Remove is
+            // what takes the line out of the bag now that the stepper cannot, so a line that
+            // cannot be bought still leaves in one tap rather than a hidden swipe.
+            VStack(spacing: 6) {
+                Text("\(line.quantity)")
+                    .font(.subheadline)
+                    .monospacedDigit()
+                    .accessibilityIdentifier("bag-line-quantity")
+                    .accessibilityLabel("Quantity \(line.quantity), cannot be changed")
+                Button("Remove") {
+                    onRemove()
+                }
+                .font(.caption)
+                .buttonStyle(.borderless)
+                .foregroundStyle(BrandTokens.ColorRole.accent)
+                .accessibilityIdentifier("bag-line-remove")
+                .accessibilityLabel("Remove \(line.product.title), size \(line.size) from the bag")
+            }
+            .frame(minWidth: 44, alignment: .trailing)
+        } else {
+            Stepper(
+                "Quantity",
+                value: Binding(
+                    get: { line.quantity },
+                    set: { shop.setQuantity($0, for: line.id) }
+                ),
+                in: 0...quantityCeiling
+            )
+            .labelsHidden()
+            .accessibilityLabel("Quantity for \(line.product.title), size \(line.size)")
         }
     }
 
@@ -485,8 +541,12 @@ private struct BagLineRow: View {
     private var summary: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(line.product.title)
-                .lineLimit(3)
+                // Three lines is the whole title at the sizes the shop is normally read at. At an
+                // accessibility size the words are tall enough that three lines cut the title off
+                // mid-word, so there the title takes the lines it needs.
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("bag-line-title")
             Text(line.size)
                 .font(.caption)
                 .foregroundStyle(.secondary)

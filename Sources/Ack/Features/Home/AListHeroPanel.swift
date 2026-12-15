@@ -44,6 +44,7 @@ struct AListHeroPanel: View {
         .buttonStyle(.plain)
         .padding(.horizontal)
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("home-hero")
         .accessibilityLabel("A-List. Your A-list Wardrobe. Shop Now")
     }
 }

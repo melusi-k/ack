@@ -10,6 +10,9 @@ struct ProductDetailView: View {
     let product: Product
 
     @Environment(ShopStore.self) private var shop
+    /// The reader's text size, so the size chips can widen instead of wrapping inside a chip that
+    /// is too narrow for the label at that size.
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// The way to the bag, when the app has offered one. Optional so a preview or a test that draws
     /// the page on its own still draws it.
     @Environment(TabRouting.self) private var routing: TabRouting?
@@ -112,6 +115,16 @@ struct ProductDetailView: View {
 
                 if selection.requiresSize {
                     sizePicker
+                }
+
+                // At an accessibility text size the pinned bar carries only the button, so the line
+                // that says what the button will do lives here, where it can be read by scrolling.
+                if dynamicTypeSize.isAccessibilitySize, let note = addBarNote {
+                    Text(note)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal)
+                        .accessibilityIdentifier("add-bar-note")
                 }
             }
             .padding(.vertical)
@@ -301,7 +314,7 @@ struct ProductDetailView: View {
             Text("Size")
                 .font(.headline)
 
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 8)], spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 150 : 64), spacing: 8)], spacing: 8) {
                 ForEach(selection.sizes, id: \.self) { size in
                     sizeButton(size)
                 }
@@ -331,6 +344,8 @@ struct ProductDetailView: View {
     private func sizeButton(_ size: String) -> some View {
         let isAvailable = selection.unavailableSizes.contains(size) == false
         let isSelected = selection.selectedSize == size
+        let strikesThrough = SizeTileStyle.strikesThrough(isAvailable: isAvailable, dynamicTypeSize: dynamicTypeSize)
+        let saysSoldOut = SizeTileStyle.saysSoldOut(isAvailable: isAvailable, dynamicTypeSize: dynamicTypeSize)
 
         return Button {
             // A size the store cannot sell is drawn, and reads, but does not select. The tap is
@@ -340,21 +355,35 @@ struct ProductDetailView: View {
             selection.select(size: size)
             addedToBag = false
         } label: {
-            Text(size)
-                .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                .strikethrough(isAvailable == false)
-                // A size the store cannot sell keeps a readable weight: the strike-through says it
-                // is sold out, and the words stay legible so the shopper can still read which size.
-                .foregroundStyle(isAvailable ? BrandTokens.ColorRole.textPrimary : BrandTokens.ColorRole.textSecondary)
-                .frame(maxWidth: .infinity, minHeight: 40)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(isSelected ? AckTheme.accent.opacity(0.15) : BrandTokens.ColorRole.surfaceRaised)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(isSelected ? AckTheme.accent : Color.clear, lineWidth: 1.5)
-                )
+            VStack(spacing: 2) {
+                Text(size)
+                    .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    .minimumScaleFactor(0.9)
+                    .strikethrough(strikesThrough)
+                    // A size the store cannot sell keeps a readable weight: the strike-through says it
+                    // is sold out, and the words stay legible so the shopper can still read which size.
+                    .foregroundStyle(isAvailable ? BrandTokens.ColorRole.textPrimary : BrandTokens.ColorRole.textSecondary)
+                if saysSoldOut {
+                    // At an accessibility text size a strike through a muted label reads as damage
+                    // rather than as sold out, so the words carry the state and the strike is gone.
+                    Text("Sold out")
+                        .font(.caption2)
+                        .foregroundStyle(BrandTokens.ColorRole.textSecondary)
+                        .accessibilityIdentifier("size-sold-out")
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(isSelected ? AckTheme.accent.opacity(0.15) : BrandTokens.ColorRole.surfaceRaised)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(isSelected ? AckTheme.accent : Color.clear, lineWidth: 1.5)
+            )
         }
         .buttonStyle(.plain)
         .accessibilityLabel(isAvailable ? "Size \(size)" : "Size \(size), unavailable")
@@ -390,7 +419,7 @@ struct ProductDetailView: View {
             .disabled(selection.isSoldOut)
             .accessibilityIdentifier("add-to-bag")
 
-            if let note = addBarNote {
+            if let note = addBarNote, dynamicTypeSize.isAccessibilitySize == false {
                 Text(note)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -446,6 +475,23 @@ struct ProductDetailView: View {
         guard selection.canAddToBag else { return }
         shop.add(product, size: selection.selectedSize ?? QuickAdd.oneSize)
         addedToBag = true
+    }
+}
+
+
+/// How a size the store cannot sell is drawn.
+///
+/// A strike-through is the quickest way to say "not this one" at the sizes the shop is normally read
+/// at. At an accessibility text size the same strike over a muted label reads as damage: the words
+/// are large enough that the line crosses them, and the shopper has to squint to read a size that is
+/// still worth knowing. There the strike goes and the words say "Sold out" instead.
+enum SizeTileStyle {
+    static func strikesThrough(isAvailable: Bool, dynamicTypeSize: DynamicTypeSize) -> Bool {
+        isAvailable == false && dynamicTypeSize.isAccessibilitySize == false
+    }
+
+    static func saysSoldOut(isAvailable: Bool, dynamicTypeSize: DynamicTypeSize) -> Bool {
+        isAvailable == false && dynamicTypeSize.isAccessibilitySize
     }
 }
 

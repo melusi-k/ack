@@ -16,9 +16,9 @@ struct HomeFeedView: View {
     /// Called when the shopper taps the search field in the header.
     var openSearch: () -> Void = {}
 
-    /// A notice floated over the top right of the feed, the way the reference app floats its
-    /// delivery card. It is drawn over the feed and never over the header, so it cannot sit on the
-    /// wordmark at any text size.
+    /// A notice in the feed, the way the reference app carries its delivery card. It is the first
+    /// item in the feed rather than a card floating over it: drawn over the feed it covered the pill
+    /// row, and at a large text size it covered the pills completely.
     var notice: HomeNotice? = nil
 
     @State private var phase: Phase = .loading
@@ -35,16 +35,7 @@ struct HomeFeedView: View {
     var body: some View {
         VStack(spacing: 0) {
             HomeHeaderView(openSearch: openSearch)
-            // The notice is anchored to the feed, not to the screen: the header is above it in the
-            // layout, so the card starts below the header however tall the reader's text makes it.
             content
-                .overlay(alignment: .topTrailing) {
-                    if let notice {
-                        HomeNoticeCard(notice: notice)
-                            .padding(.trailing, 12)
-                            .padding(.top, 8)
-                    }
-                }
         }
         .background(BrandTokens.ColorRole.surface)
         .task { await load() }
@@ -55,6 +46,15 @@ struct HomeFeedView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 24) {
+                    // The notice is the first thing in the feed rather than something floating over
+                    // it. A card drawn over the feed covered the pill row, and at a large text size
+                    // it covered the pills completely.
+                    if let notice {
+                        HomeNoticeCard(notice: notice)
+                            .padding(.horizontal)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .id(HomeSection.notice)
+                    }
                     HomePillRow()
                         .id(HomeSection.pills)
                     DepartmentGrid(client: client)
@@ -128,6 +128,7 @@ struct HomeFeedView: View {
 
 /// The home screen's sections, named so a capture launch can scroll to one.
 enum HomeSection: String, Hashable {
+    case notice
     case pills
     case departments
     case hero
