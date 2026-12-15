@@ -35,6 +35,12 @@ struct AckTabBar: View {
     let bagCount: Int
     let onReselect: (ShopTab) -> Void
 
+    /// At accessibility text sizes the titles are dropped and the icons carry the bar. Four titles
+    /// at that size cannot fit a quarter of the screen each: they wrap, collide, and spill out of
+    /// the bar over the screen behind it. The icons are the same size at every setting, the bar
+    /// keeps its height, and the title still reaches VoiceOver through the item's label.
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         HStack(spacing: 0) {
             ForEach(ShopTab.allCases, id: \.self) { tab in
@@ -44,6 +50,8 @@ struct AckTabBar: View {
         .padding(.top, 8)
         .padding(.bottom, 4)
         .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("tab-bar")
         .background(alignment: .top) {
             BrandTokens.ColorRole.surfaceRaised
                 .overlay(alignment: .top) {
@@ -79,8 +87,10 @@ struct AckTabBar: View {
                                 .accessibilityHidden(true)
                         }
                     }
-                Text(tab.title)
-                    .font(.caption2)
+                if dynamicTypeSize.isAccessibilitySize == false {
+                    Text(tab.title)
+                        .font(.caption2)
+                }
             }
             .frame(maxWidth: .infinity)
             .foregroundStyle(isSelected ? BrandTokens.ColorRole.textPrimary : BrandTokens.ColorRole.textSecondary)
