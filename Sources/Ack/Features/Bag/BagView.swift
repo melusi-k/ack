@@ -456,11 +456,22 @@ private struct BagLineRow: View {
     }
 
     /// The way back into the product: the store's photo and the line's words, which open the page.
+    ///
+    /// At an accessibility text size the photo keeps its place but not its column: beside the words it
+    /// took enough width that the title split a word down the middle ("Toughee / s"), so there it sits
+    /// above them and the words get the width of the row.
     private var openProduct: some View {
         NavigationLink(value: ShopRoute.product(line.product)) {
-            HStack(alignment: .center, spacing: 12) {
-                thumbnail
-                summary
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
+                    thumbnail
+                    summary
+                }
+            } else {
+                HStack(alignment: .center, spacing: 12) {
+                    thumbnail
+                    summary
+                }
             }
         }
         .buttonStyle(.plain)
