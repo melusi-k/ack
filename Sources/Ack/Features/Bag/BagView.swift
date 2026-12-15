@@ -282,7 +282,14 @@ struct BagView: View {
             .controlSize(.large)
             .frame(maxWidth: .infinity)
             .disabled(shop.canStartCheckout == false)
-            .accessibilityHint(shop.handoff.message)
+            // A button that cannot start says what is in the way, not what happens after it starts.
+            .accessibilityHint(CheckoutHint.text(
+                canStart: shop.canStartCheckout,
+                bagIsEmpty: shop.isBagEmpty,
+                missingLines: shop.missingBagProductIDs.count,
+                outOfStockLines: shop.outOfStockLines.count,
+                connectedMessage: shop.handoff.message
+            ))
             .accessibilityIdentifier("bag-checkout")
             if dynamicTypeSize.isAccessibilitySize == false {
                 Text(shop.handoff.message)
