@@ -13,26 +13,28 @@ struct SizeTileStyleTests {
 
     @Test func aSoldOutSizeIsStruckThroughAtTheNormalSizes() {
         for size in [DynamicTypeSize.small, .large, .xxxLarge] {
+            let name = String(describing: size)
             #expect(
                 SizeTileStyle.strikesThrough(isAvailable: false, dynamicTypeSize: size),
-                "A sold out size lost its strike at \(size)"
+                "A sold out size lost its strike at \(name)"
             )
             #expect(
                 SizeTileStyle.saysSoldOut(isAvailable: false, dynamicTypeSize: size) == false,
-                "A sold out size said 'Sold out' in words at \(size), where the strike already says it"
+                "A sold out size said 'Sold out' in words at \(name), where the strike already says it"
             )
         }
     }
 
     @Test func aSoldOutSizeSaysSoInWordsAtTheAccessibilitySizes() {
         for size in [DynamicTypeSize.accessibility1, .accessibility3, .accessibilityExtraExtraExtraLarge] {
+            let name = String(describing: size)
             #expect(
                 SizeTileStyle.strikesThrough(isAvailable: false, dynamicTypeSize: size) == false,
-                "A sold out size kept its strike at \(size), where the strike reads as damage"
+                "A sold out size kept its strike at \(name), where the strike reads as damage"
             )
             #expect(
                 SizeTileStyle.saysSoldOut(isAvailable: false, dynamicTypeSize: size),
-                "A sold out size said nothing in words at \(size)"
+                "A sold out size said nothing in words at \(name)"
             )
         }
     }
