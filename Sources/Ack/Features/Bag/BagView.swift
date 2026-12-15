@@ -18,6 +18,11 @@ struct BagView: View {
     @State private var removedLine: BagLine?
     /// Measured height of the checkout bar, so the list can end above it.
     @State private var checkoutBarHeight: CGFloat = 0
+
+    /// At an accessibility text size the pinned bar cannot carry four sentences and the button at
+    /// once: it took the whole screen and cut its own copy to "...". The bar keeps the total and the
+    /// button, and the sentences move into the list.
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var checkoutFailure: String?
     /// Set once the store's checkout reports completion, and only when the bag clear actually
     /// happened, so a repeated completion cannot show the confirmation twice.
@@ -111,6 +116,9 @@ struct BagView: View {
                             if let notice = shop.bagNotice {
                                 Text(notice.message)
                                     .foregroundStyle(.secondary)
+                            }
+                            if dynamicTypeSize.isAccessibilitySize {
+                                checkoutExplanations
                             }
                         }
                     }
@@ -264,6 +272,35 @@ struct BagView: View {
                 Text(Money.zar(shop.bagTotal))
                     .font(.headline)
             }
+            if dynamicTypeSize.isAccessibilitySize == false {
+                checkoutExplanations
+            }
+            Button(shop.handoff.buttonTitle) {
+                isPresentingCheckout = true
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .frame(maxWidth: .infinity)
+            .disabled(shop.canStartCheckout == false)
+            .accessibilityHint(shop.handoff.message)
+            .accessibilityIdentifier("bag-checkout")
+            if dynamicTypeSize.isAccessibilitySize == false {
+                Text(shop.handoff.message)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .padding()
+        .background(BrandTokens.ColorRole.surface)
+        .overlay(alignment: .top) { Divider() }
+    }
+
+    /// What the bag cannot do and why, in the shopper's words. Drawn in the pinned bar at the
+    /// default text size, and in the list at an accessibility size.
+    @ViewBuilder
+    private var checkoutExplanations: some View {
+        VStack(spacing: 10) {
             if shop.bagTotalNotCounted > 0 {
                 // The total is what can be bought, so it says what it leaves out and why.
                 Text("The total does not include \(Money.zar(shop.bagTotalNotCounted)) for the \(unavailableCountWord) that cannot be bought.")
@@ -290,22 +327,7 @@ struct BagView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
-            Button(shop.handoff.buttonTitle) {
-                isPresentingCheckout = true
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .frame(maxWidth: .infinity)
-            .disabled(shop.canStartCheckout == false)
-            .accessibilityHint(shop.handoff.message)
-            Text(shop.handoff.message)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
         }
-        .padding()
-        .background(BrandTokens.ColorRole.surface)
-        .overlay(alignment: .top) { Divider() }
     }
 
     /// "line" or "lines", for the sentence under the total.
@@ -487,6 +509,7 @@ private struct BagLineRow: View {
             Text(line.product.title)
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("bag-line-title")
             Text(line.size)
                 .font(.caption)
                 .foregroundStyle(.secondary)
