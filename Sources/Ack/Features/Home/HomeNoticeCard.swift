@@ -14,11 +14,16 @@ struct HomeNotice: Equatable, Sendable {
 struct HomeNoticeCard: View {
     let notice: HomeNotice
 
+    /// The card's widest point at the default text size. It grows with the reader's setting, so a
+    /// large size wraps the line onto more rows instead of clipping it or pushing the card wider
+    /// than the screen.
+    @ScaledMetric(relativeTo: .caption) private var maxWidth: CGFloat = 190
+
     var body: some View {
         NavigationLink(value: ShopRoute.catalogue(handle: notice.collectionHandle)) {
             HStack(spacing: 8) {
                 Image(systemName: "sparkles")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(.tint)
                     .frame(width: 24, height: 24)
                     .background(
@@ -26,14 +31,14 @@ struct HomeNoticeCard: View {
                             .fill(.tint.opacity(0.12))
                     )
                 Text(notice.message)
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.caption.weight(.bold))
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .frame(maxWidth: 190, alignment: .leading)
+            .frame(maxWidth: maxWidth, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(BrandTokens.ColorRole.surface)
