@@ -1,0 +1,1 @@
+size-chooser, app unreleased, head c4c856aeca6969367cebb8a2a2e8c6975f9d7efe, text size accessibility-extra-extra-extra-large, simulator iPhone 17 Pro, capture run https://github.com/melusi-k/ack/actions/runs/49474873143
