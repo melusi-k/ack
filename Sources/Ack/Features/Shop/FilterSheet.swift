@@ -126,6 +126,7 @@ struct FilterSheet: View {
                         filter.clear()
                     }
                     .disabled(filter.isClear)
+                    .accessibilityHint(filter.isClear ? "No filters are set, so there is nothing to clear." : "")
                 }
             }
             .navigationTitle("Filters")
