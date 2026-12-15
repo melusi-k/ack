@@ -92,6 +92,7 @@ struct AccountView: View {
             }
             }
             .navigationTitle("Account")
+            .navigationBarTitleDisplayMode(dynamicTypeSize == .accessibility5 ? .inline : .automatic)
             .navigationDestination(for: AccountRoute.self) { route in
                 switch route {
                 case .saved:
@@ -119,18 +120,28 @@ struct AccountView: View {
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(service.title)
-                                .foregroundStyle(.primary)
-                            Text(service.detail)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(BrandTokens.ColorRole.textPrimary)
                                 .fixedSize(horizontal: false, vertical: true)
+                            if dynamicTypeSize != .accessibility5 {
+                                Text(service.detail)
+                                    .font(.footnote)
+                                    .foregroundStyle(BrandTokens.ColorRole.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
                         Spacer(minLength: 8)
                         Image(systemName: "arrow.up.right.square")
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(BrandTokens.ColorRole.textSecondary)
+                            .accessibilityHidden(true)
                     }
+                    .contentShape(Rectangle())
                 }
-                .accessibilityHint("Opens the store's website inside the app")
+                // Automatic list-button tint also tinted the secondary copy green, leaving it
+                // too faint in dark mode. These rows use the same text tokens as the rest of Account.
+                .buttonStyle(.plain)
+                .accessibilityHint(dynamicTypeSize == .accessibility5
+                                   ? service.detail
+                                   : "Opens the store's website inside the app")
             }
         } header: {
             Text("Store services").id("account-services")
@@ -149,9 +160,9 @@ struct AccountView: View {
                 }
             }
         } footer: {
-            Text(dynamicTypeSize == .accessibility5
-                 ? "On this phone only."
-                 : "Your wishlist lives on this phone only. There is no account to keep it, so deleting the app deletes it.")
+            if dynamicTypeSize != .accessibility5 {
+                Text("Your wishlist lives on this phone only. There is no account to keep it, so deleting the app deletes it.")
+            }
         }
     }
 
