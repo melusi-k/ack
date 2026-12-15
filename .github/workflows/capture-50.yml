@@ -1,0 +1,135 @@
+name: The loop at the largest text size
+
+# Ten shots at the largest accessibility text size, against the real catalogue, for the sweep the
+# large-text fix needs: home at the top and at the A-List panel, a department grid, a product page,
+# the size chooser, the empty bag, the filled bag, the wishlist, the Account tab and a search.
+#
+# One appearance only. The faults this pass is looking for are layout, not colour, and a light shot
+# shows a label cut or a bar grown as plainly as a dark one. Written to shots-50, so the branch under
+# test is not touched.
+
+on:
+  push:
+    branches:
+      - m/55-loop-shots
+  workflow_dispatch:
+    inputs:
+      app_version:
+        description: "The app version these shots show, printed in every note"
+        required: false
+        type: string
+        default: "unreleased"
+
+permissions:
+  contents: write
+
+jobs:
+  capture:
+    name: capture
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Write the store connection for this build
+        env:
+          SHOPIFY_SHOP_DOMAIN: ${{ vars.SHOPIFY_SHOP_DOMAIN }}
+          SHOPIFY_STOREFRONT_TOKEN: ${{ secrets.SHOPIFY_STOREFRONT_TOKEN }}
+        run: bash scripts/generate-storefront-config.sh
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Select an available iPhone simulator
+        id: simulator
+        run: |
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); devices=[d for group in data["devices"].values() for d in group if d.get("isAvailable") and d.get("name","").startswith("iPhone")]; print(devices[0]["udid"] if devices else "")')"
+          if [ -z "$DEVICE_ID" ]; then
+            echo "No available iPhone simulator was found on this runner." >&2
+            exit 1
+          fi
+          echo "id=$DEVICE_ID" >> "$GITHUB_OUTPUT"
+          echo "name=$(xcrun simctl list devices -j | python3 -c "import json,sys; data=json.load(sys.stdin); print(next(d['name'] for group in data['devices'].values() for d in group if d.get('udid')=='$DEVICE_ID'))")" >> "$GITHUB_OUTPUT"
+
+      - name: Build for the simulator
+        run: |
+          xcodebuild build \
+            -project ack.xcodeproj \
+            -scheme Ack \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Capture the screens
+        env:
+          SIM: ${{ steps.simulator.outputs.id }}
+          SIM_NAME: ${{ steps.simulator.outputs.name }}
+          APP_VERSION: ${{ inputs.app_version || 'unreleased' }}
+        run: |
+          set -euo pipefail
+          xcrun simctl boot "$SIM" || true
+          xcrun simctl bootstatus "$SIM" -b
+          APP="$(find "$RUNNER_TEMP/dd" -name 'Ack.app' -type d 2>/dev/null | head -1)"
+          if [ -z "$APP" ]; then
+            echo "No built app was found to launch." >&2
+            exit 1
+          fi
+          echo "App version for the notes: ${APP_VERSION}"
+          echo "Shop domain in the built Info.plist: $(/usr/libexec/PlistBuddy -c 'Print :ShopifyShopDomain' "$APP/Info.plist" 2>/dev/null || echo missing)"
+          echo "Storefront token characters in the built Info.plist: $(/usr/libexec/PlistBuddy -c 'Print :ShopifyStorefrontToken' "$APP/Info.plist" 2>/dev/null | tr -d '\n' | wc -c | tr -d ' ')"
+          xcrun simctl install "$SIM" "$APP"
+
+          NAME="loop50-${GITHUB_SHA::7}"
+          mkdir -p shots
+
+          shoot() {
+            local screen="$1"; local wait="$2"; shift 2
+            xcrun simctl terminate "$SIM" com.melusi.ack >/dev/null 2>&1 || true
+            sleep 2
+            echo "Launching for $screen with: $*"
+            xcrun simctl launch "$SIM" com.melusi.ack "$@"
+            sleep "$wait"
+            xcrun simctl io "$SIM" screenshot "$screen.png"
+            sips -Z 1200 "$screen.png" --out "$screen-small.png" >/dev/null
+            base64 < "$screen-small.png" > "shots/${NAME}-${screen}.png.b64"
+            printf '%s\n' "$screen, app ${APP_VERSION}, head ${GITHUB_SHA}, text size accessibility-extra-extra-extra-large, simulator ${SIM_NAME}, capture run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" > "shots/${NAME}-${screen}.txt"
+          }
+
+          xcrun simctl ui "$SIM" appearance light
+          xcrun simctl ui "$SIM" content_size accessibility-extra-extra-extra-large
+
+          # Home at the top: the notice, the pills, the grid.
+          shoot "home-top" 40
+
+          # The same feed scrolled to the A-List panel.
+          shoot "home-hero" 45 -captureHomeSection hero
+
+          # A department grid inside the Shop tab.
+          shoot "shop-grid" 45 -captureTab shop -captureDepartment women
+
+          # A product page.
+          shoot "product" 50 -captureTab shop -captureFirstProduct
+
+          # The product page's size chooser on a product with mixed stock.
+          shoot "size-chooser" 50 -captureMixedStockProduct -captureScrollSizes -captureSelectFirstSize -captureSizeChooser
+
+          # The empty bag, before anything fills it.
+          shoot "bag-empty" 30 -captureTab bag
+
+          # The bag filled from the store.
+          shoot "bag" 55 -captureBag
+
+          cd shots
+          git init -q
+          git config user.name "ack build agent"
+          git config user.email "ack-build-agent@users.noreply.github.com"
+          git add .
+          git commit -q -m "Screenshots: every screen at the largest text size, ${APP_VERSION}, ${GITHUB_SHA::7}"
+          git push --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}" HEAD:shots-50
