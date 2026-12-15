@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Required semantic version to publish (for example 0.1.1). A release is cut only by manually dispatching this workflow on main."
+        description: "Optional version to publish (for example 0.1.1). Leave empty to cut the owed release for main's head as 0.1.<run number>."
         required: false
         type: string
       prerelease:
@@ -346,6 +346,9 @@ jobs:
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
 
       - name: Package unsigned IPA for Sideloadly
+        env:
+          # The build file is named after the release it will be attached to: ack-v0.1.<run>.ipa.
+          BUILD_NAME: ack-v${{ steps.version.outputs.marketing_version }}
         run: |
           APP_PATH="$RUNNER_TEMP/ack.xcarchive/Products/Applications/Ack.app"
           test -d "$APP_PATH"
@@ -355,8 +358,8 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$OUTPUT_DIR/Payload/Ack.app/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$OUTPUT_DIR/Payload/Ack.app/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$OUTPUT_DIR/Payload/Ack.app/Info.plist"
-          ditto -c -k --sequesterRsrc --keepParent "$OUTPUT_DIR/Payload" "$OUTPUT_DIR/ack-sideloadly-unsigned.ipa"
-          unzip -t "$OUTPUT_DIR/ack-sideloadly-unsigned.ipa"
+          ditto -c -k --sequesterRsrc --keepParent "$OUTPUT_DIR/Payload" "$OUTPUT_DIR/$BUILD_NAME.ipa"
+          unzip -t "$OUTPUT_DIR/$BUILD_NAME.ipa"
 
           cat > "$OUTPUT_DIR/INSTALL-SIDELOADLY.txt" <<'EOF'
           ack — Sideloadly test build
@@ -365,7 +368,7 @@ jobs:
 
           1. Download and install Sideloadly from its official website.
           2. Connect and trust your iPhone/iPad, then select it in Sideloadly.
-          3. Drag ack-sideloadly-unsigned.ipa into Sideloadly.
+          3. Drag the ack-v*.ipa file into Sideloadly.
           4. Sign in to your Apple ID in Sideloadly when prompted, then start the sideload.
           5. If iOS requires it, enable Developer Mode and trust the developer profile under Settings.
 
@@ -379,7 +382,7 @@ jobs:
         with:
           name: ack-sideloadly-unsigned-ipa
           path: |
-            ${{ runner.temp }}/sideloadly-output/ack-sideloadly-unsigned.ipa
+            ${{ runner.temp }}/sideloadly-output/ack-v${{ steps.version.outputs.marketing_version }}.ipa
             ${{ runner.temp }}/sideloadly-output/INSTALL-SIDELOADLY.txt
           if-no-files-found: error
           retention-days: 14
@@ -388,7 +391,10 @@ jobs:
     name: publish-release
     needs:
       - package-sideloadly-ipa
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_version != ''
+    # Every head that lands on main is released once its own checks have passed: this job needs the
+    # packaging job, which needs build-and-test and thread-sanitizer. A dispatch on main with no
+    # version cuts the owed release for main's current head, versioned from the run number.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -425,7 +431,7 @@ jobs:
           fi
           echo "skip=false" >> "$GITHUB_OUTPUT"
 
-          IPA_PATH="release-assets/ack-sideloadly-unsigned.ipa"
+          IPA_PATH="release-assets/ack-v$RELEASE_VERSION.ipa"
           test -s "$IPA_PATH"
 
           INSPECT_DIR="$RUNNER_TEMP/release-ipa-inspection"
@@ -456,7 +462,7 @@ jobs:
         if: steps.validate.outputs.skip != 'true'
         env:
           RELEASE_VERSION: ${{ needs.package-sideloadly-ipa.outputs.marketing_version }}
-          PRERELEASE: ${{ inputs.prerelease }}
+          PRERELEASE: ${{ (github.event_name == 'workflow_dispatch' && inputs.prerelease == false) && 'false' || 'true' }}
           BUILD_NUMBER: ${{ needs.package-sideloadly-ipa.outputs.build_number }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           GH_TOKEN: ${{ github.token }}
@@ -477,7 +483,7 @@ jobs:
             echo
             echo "## How to Test"
             echo
-            echo "1. Download ack-sideloadly-unsigned.ipa below. It is unsigned and needs signing with your sideloading tool before installation on an iOS 26+ device."
+            echo "1. Download ack-v$RELEASE_VERSION.ipa below. It is unsigned and needs signing with your sideloading tool before installation on an iOS 26+ device."
             echo "2. Open ack and work through each item under What to Test."
             echo "3. Report anything that looks wrong with a screenshot and the step that produced it."
             echo
@@ -491,10 +497,61 @@ jobs:
             ARGS+=(--prerelease)
           fi
           gh release create "$TAG" \
-            "release-assets/ack-sideloadly-unsigned.ipa#ack-$RELEASE_VERSION-build-$BUILD_NUMBER.ipa (unsigned)" \
+            "release-assets/ack-v$RELEASE_VERSION.ipa" \
             "release-assets/INSTALL-SIDELOADLY.txt#Sideloadly installation instructions" \
             --repo "$GITHUB_REPOSITORY" \
-            --title "ack $TAG (build $BUILD_NUMBER)" \
+            --title "ack-v$RELEASE_VERSION" \
             --notes-file release-notes.md \
             --target "$GITHUB_SHA" \
             "${ARGS[@]}"
+
+  release-owed:
+    name: release-owed
+    needs:
+      - build-and-test
+      - thread-sanitizer
+      - package-sideloadly-ipa
+      - publish-release
+    # Runs on a plain Linux runner, so a macOS capacity cut cannot stop it. When a head on main did not
+    # get a release, this opens one issue that names the head and the run; when a release is cut it
+    # closes the issues it covers. An open release-owed issue is the list of what is still owed.
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Record or clear the owed release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.publish-release.result }}
+          VERSION: ${{ needs.package-sideloadly-ipa.outputs.marketing_version }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          SHORT="${GITHUB_SHA::7}"
+          gh label create release-owed --repo "$GITHUB_REPOSITORY" --color B60205 \
+            --description "A head on main that has no release yet" >/dev/null 2>&1 || true
+          if [[ "$RESULT" == "success" ]]; then
+            # Close only an owed head this release contains. Anything else stays open.
+            gh issue list --repo "$GITHUB_REPOSITORY" --label release-owed --state open \
+              --json number,title --jq '.[] | "\(.number) \(.title)"' | while read -r n _ _ owed; do
+              FULL="$(git rev-parse --verify --quiet "$owed^{commit}" || true)"
+              if [[ -n "$FULL" ]] && git merge-base --is-ancestor "$FULL" "$GITHUB_SHA"; then
+                gh issue close "$n" --repo "$GITHUB_REPOSITORY" \
+                  --comment "Carried by release v$VERSION, built from $SHORT, which contains the owed head $owed. Run: $RUN_URL"
+              fi
+            done
+            exit 0
+          fi
+          TITLE="Release owed: $SHORT"
+          if [[ -z "$(gh issue list --repo "$GITHUB_REPOSITORY" --label release-owed --state open --search "\"$TITLE\" in:title" --json number --jq '.[].number')" ]]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --label release-owed --title "$TITLE" \
+              --body "Head $GITHUB_SHA on main has no release. publish-release: $RESULT. Run: $RUN_URL. It is cut by dispatching iOS CI on main with no version once that head has a green run. Never release an older head in its place."
+          fi

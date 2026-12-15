@@ -13,6 +13,7 @@ The catalogue feed is built: the Shop tab loads collections and paged products t
 - [Docs index](docs/INDEX.md)
 - [PRD-001: Ackermans iOS MVP](docs/PRDS/PRD-001-ackermans-ios-mvp.md)
 - [Build foundation](docs/BUILD_FOUNDATION.md)
+- [Release policy](docs/RELEASES.md)
 
 ## Build
 
@@ -38,4 +39,4 @@ The Storefront API needs a shop domain and a public Storefront access token. Nei
 
 ## Releases
 
-Every green run of the iOS CI workflow packages an unsigned IPA for Sideloadly as a workflow artifact. A GitHub release is cut only by manually dispatching the workflow on `main` with a release version; that is the owner's sign-off step.
+Every green run of the iOS CI workflow packages an unsigned IPA for Sideloadly as a workflow artifact. Every merge to `main` publishes a pre-release once that head's own checks pass, versioned `0.1.<run number>`. A head that was cut or failed stays owed, in the open, as a `release-owed` issue. The full policy is in [docs/RELEASES.md](docs/RELEASES.md).
