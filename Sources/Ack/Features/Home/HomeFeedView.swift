@@ -16,7 +16,9 @@ struct HomeFeedView: View {
     /// Called when the shopper taps the search field in the header.
     var openSearch: () -> Void = {}
 
-    /// A notice floated over the top right, the way the reference app floats its delivery card.
+    /// A notice floated over the top right of the feed, the way the reference app floats its
+    /// delivery card. It is drawn over the feed and never over the header, so it cannot sit on the
+    /// wordmark at any text size.
     var notice: HomeNotice? = nil
 
     @State private var phase: Phase = .loading
@@ -33,16 +35,18 @@ struct HomeFeedView: View {
     var body: some View {
         VStack(spacing: 0) {
             HomeHeaderView(openSearch: openSearch)
+            // The notice is anchored to the feed, not to the screen: the header is above it in the
+            // layout, so the card starts below the header however tall the reader's text makes it.
             content
+                .overlay(alignment: .topTrailing) {
+                    if let notice {
+                        HomeNoticeCard(notice: notice)
+                            .padding(.trailing, 12)
+                            .padding(.top, 8)
+                    }
+                }
         }
         .background(BrandTokens.ColorRole.surface)
-        .overlay(alignment: .topTrailing) {
-            if let notice {
-                HomeNoticeCard(notice: notice)
-                    .padding(.trailing, 12)
-                    .padding(.top, 8)
-            }
-        }
         .task { await load() }
     }
 
