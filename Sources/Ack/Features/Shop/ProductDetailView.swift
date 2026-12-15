@@ -10,6 +10,9 @@ struct ProductDetailView: View {
     let product: Product
 
     @Environment(ShopStore.self) private var shop
+    /// The reader's text size, so the size chips can widen instead of wrapping inside a chip that
+    /// is too narrow for the label at that size.
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// The way to the bag, when the app has offered one. Optional so a preview or a test that draws
     /// the page on its own still draws it.
     @Environment(TabRouting.self) private var routing: TabRouting?
@@ -301,7 +304,7 @@ struct ProductDetailView: View {
             Text("Size")
                 .font(.headline)
 
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 8)], spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 150 : 64), spacing: 8)], spacing: 8) {
                 ForEach(selection.sizes, id: \.self) { size in
                     sizeButton(size)
                 }
@@ -342,6 +345,9 @@ struct ProductDetailView: View {
         } label: {
             Text(size)
                 .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.9)
                 .strikethrough(isAvailable == false)
                 // A size the store cannot sell keeps a readable weight: the strike-through says it
                 // is sold out, and the words stay legible so the shopper can still read which size.
