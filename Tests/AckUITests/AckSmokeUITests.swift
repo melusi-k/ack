@@ -120,4 +120,52 @@ final class AckSmokeUITests: XCTestCase {
             )
         }
     }
+
+    /// The pinned bars stay out of the way at the largest text size. The bag's bar is the one that
+    /// took the whole screen and cut its own copy; the product page's bar is the one that sat over
+    /// the page.
+    @MainActor
+    func testThePinnedBarsStayCompactAtTheLargestTextSize() {
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-UIPreferredContentSizeCategoryName",
+            UIContentSizeCategory.accessibilityExtraExtraExtraLarge.rawValue,
+            "-uiTestBag"
+        ]
+        app.launch()
+
+        let checkout = app.buttons["bag-checkout"]
+        XCTAssertTrue(checkout.waitForExistence(timeout: 25), "No checkout button at the largest text size")
+        XCTAssertLessThanOrEqual(
+            checkout.frame.height,
+            160,
+            "The checkout bar grew to \(checkout.frame.height) at the largest text size"
+        )
+
+        let firstLine = app.descendants(matching: .any).matching(identifier: "bag-line-title").firstMatch
+        XCTAssertTrue(firstLine.waitForExistence(timeout: 25), "No bag line at the largest text size")
+        XCTAssertLessThanOrEqual(
+            firstLine.frame.maxY,
+            checkout.frame.minY,
+            "The first bag line is behind the checkout bar: line \(firstLine.frame), button \(checkout.frame)"
+        )
+
+        app.terminate()
+
+        let product = XCUIApplication()
+        product.launchArguments += [
+            "-UIPreferredContentSizeCategoryName",
+            UIContentSizeCategory.accessibilityExtraExtraExtraLarge.rawValue,
+            "-uiTestShopProduct"
+        ]
+        product.launch()
+
+        let addToBag = product.buttons["add-to-bag"]
+        XCTAssertTrue(addToBag.waitForExistence(timeout: 30), "No add-to-bag button at the largest text size")
+        XCTAssertLessThanOrEqual(
+            addToBag.frame.height,
+            140,
+            "The product page's bar grew to \(addToBag.frame.height) at the largest text size"
+        )
+    }
 }
