@@ -1,0 +1,1 @@
+home-hero, app unreleased, head ebf954c6d55f642757f3923e3544b35ed232f88d, text size accessibility-extra-extra-extra-large, simulator iPhone 17 Pro, capture run https://github.com/melusi-k/ack/actions/runs/49472653172
