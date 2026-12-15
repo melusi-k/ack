@@ -479,7 +479,7 @@ struct ProductCard: View {
 
             Text(product.title)
                 .font(.subheadline.weight(.medium))
-                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
             Text(Money.zar(product.price))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
