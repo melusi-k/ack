@@ -76,15 +76,22 @@ struct AccountView: View {
                 }
 
                 Section("About") {
-                    LabeledContent("Version", value: "0.1")
+                    LabeledContent("Version", value: appMetadata("CFBundleShortVersionString"))
+                    LabeledContent("Build", value: appMetadata("CFBundleVersion"))
                     LabeledContent("Store", value: AccountService.storeDomain)
+                        .id("account-about")
                 }
             }
             #if DEBUG
             .task {
-                guard ProcessInfo.processInfo.arguments.contains("-captureAccountServices") else { return }
-                try? await Task.sleep(for: .seconds(3))
-                proxy.scrollTo("account-services", anchor: .top)
+                let arguments = ProcessInfo.processInfo.arguments
+                if arguments.contains("-captureAccountAbout") {
+                    try? await Task.sleep(for: .seconds(3))
+                    proxy.scrollTo("account-about", anchor: .bottom)
+                } else if arguments.contains("-captureAccountServices") {
+                    try? await Task.sleep(for: .seconds(3))
+                    proxy.scrollTo("account-services", anchor: .top)
+                }
             }
             #endif
             .onChange(of: reselection.count(for: .account)) { _, _ in
@@ -109,6 +116,12 @@ struct AccountView: View {
                 }
             }
         }
+    }
+
+    private func appMetadata(_ key: String) -> String {
+        guard let value = Bundle.main.object(forInfoDictionaryKey: key) as? String,
+              !value.isEmpty else { return "Unavailable" }
+        return value
     }
 
     private var storeServices: some View {
