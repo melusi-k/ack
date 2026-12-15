@@ -54,7 +54,7 @@ struct ShopView: View {
                 #if DEBUG
                 // The capture workflow photographs this line, so an empty grid in a screenshot says
                 // what the app asked the store for and what came back.
-                if shop.captureCatalogueNote.isEmpty == false {
+                if CaptureNotes.isOn, shop.captureCatalogueNote.isEmpty == false {
                     Text("Capture note: \(shop.captureCatalogueNote)")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
