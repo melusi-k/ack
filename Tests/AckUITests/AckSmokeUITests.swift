@@ -162,9 +162,12 @@ final class AckSmokeUITests: XCTestCase {
 
         let addToBag = product.buttons["add-to-bag"]
         XCTAssertTrue(addToBag.waitForExistence(timeout: 30), "No add-to-bag button at the largest text size")
+        // The button's own label wraps to two lines at this size, so the bound is not the button's
+        // natural height: it is the bar not swallowing the page, which is what it did when it
+        // carried the note and the hand-off sentence as well.
         XCTAssertLessThanOrEqual(
             addToBag.frame.height,
-            140,
+            200,
             "The product page's bar grew to \(addToBag.frame.height) at the largest text size"
         )
     }
