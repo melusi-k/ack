@@ -10,6 +10,28 @@ one stays as the record of what we thought at the time.
 Everything before this file was reconstructed on 12 December 2026 from the issues, the pull
 requests and the conversations that made the decision. Each entry names its source.
 
+## D-14. The home notice clears the wordmark, and a sold-out size keeps its contrast
+
+15 December 2026.
+
+Two faults found in the rolling screenshot pass over build 0.1.500, both on the first screen a
+shopper sees, and both fixed in one change.
+
+The floating notice was drawn over the whole home screen, so its card landed on the ACKERMANS
+wordmark. It is now anchored to the feed, below the header, so the header is above it in the layout
+however tall the reader's text size makes either one; the card's own type and width follow the text
+size rather than being fixed at 12pt. Rejected: shrinking the logo or moving the card by a fixed
+offset, which only clears it at the size it was measured at.
+
+A size the store cannot sell was drawn as a disabled button. A disabled control is dimmed until its
+label stops reading, so the strike through the size was doing all the work. The chip and the
+quick-add row now stay at full contrast and ignore the tap in the action instead, with the strike
+kept as the second signal, and the label's ratio against its surface is asserted in
+`ContrastTests` for both appearances.
+
+Revisit if: the reference app turns out to float its card over the header on purpose, which would
+make this a deliberate departure from the target rather than a fix.
+
 ## D-13. The repository is public
 
 12 December 2026.
