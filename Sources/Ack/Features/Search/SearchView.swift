@@ -100,10 +100,14 @@ struct SearchView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     #if DEBUG
-                    if shop.lastSearchScanNote.isEmpty == false {
+                    // What the search asked the store for, for a capture. Not app copy: a tester's
+                    // build is a debug build, and a page-budget line in the results is something the
+                    // shopper reads. It shows only when the launch asks for capture notes.
+                    if CaptureNotes.isOn, shop.lastSearchScanNote.isEmpty == false {
                         Text(shop.lastSearchScanNote)
                             .font(.caption2)
                             .foregroundStyle(.tertiary)
+                            .accessibilityIdentifier("capture-search-note")
                     }
                     #endif
                     ForEach(shop.searchResults) { product in
