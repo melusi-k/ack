@@ -86,6 +86,10 @@ struct SizeChoiceDialog: View {
 
     private func row(_ choice: QuickAdd.Choice) -> some View {
         Button {
+            // A size the store cannot sell keeps its row and its contrast; the tap is ignored
+            // here rather than the row being disabled, because a disabled row is dimmed until the
+            // size stops reading.
+            guard choice.isAvailable else { return }
             onPick(choice.size)
         } label: {
             HStack(spacing: 8) {
@@ -106,8 +110,8 @@ struct SizeChoiceDialog: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(choice.isAvailable == false)
         .accessibilityLabel(choice.isAvailable ? "Size \(choice.size)" : "Size \(choice.size), sold out")
+        .accessibilityHint(choice.isAvailable ? "" : "This size is sold out.")
     }
 
     private var cancelButton: some View {

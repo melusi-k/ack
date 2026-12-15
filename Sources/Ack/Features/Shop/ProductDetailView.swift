@@ -333,6 +333,10 @@ struct ProductDetailView: View {
         let isSelected = selection.selectedSize == size
 
         return Button {
+            // A size the store cannot sell is drawn, and reads, but does not select. The tap is
+            // ignored here rather than the button being disabled: a disabled control is dimmed
+            // until its label stops reading, and the label has to read.
+            guard isAvailable else { return }
             selection.select(size: size)
             addedToBag = false
         } label: {
@@ -353,8 +357,8 @@ struct ProductDetailView: View {
                 )
         }
         .buttonStyle(.plain)
-        .disabled(isAvailable == false)
         .accessibilityLabel(isAvailable ? "Size \(size)" : "Size \(size), unavailable")
+        .accessibilityHint(isAvailable ? "" : "This size is sold out.")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
