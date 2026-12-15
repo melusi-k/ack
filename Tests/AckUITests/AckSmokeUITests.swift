@@ -46,4 +46,78 @@ final class AckSmokeUITests: XCTestCase {
             app.terminate()
         }
     }
+
+    /// The layout has to hold at the largest text size, not only at the default one.
+    ///
+    /// Each assertion is one of the faults the largest size exposed: four tab titles that wrapped
+    /// and collided inside a bar that grew over the screen, department names cut to "Wo...", the
+    /// notice covering the pill row, and an A-List panel that did not grow to hold its own lines.
+    @MainActor
+    func testTheLayoutHoldsAtTheLargestTextSize() {
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-UIPreferredContentSizeCategoryName",
+            UIContentSizeCategory.accessibilityExtraExtraExtraLarge.rawValue
+        ]
+        app.launch()
+
+        let bar = app.descendants(matching: .any).matching(identifier: "tab-bar").firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 20), "The tab bar did not appear")
+        XCTAssertLessThanOrEqual(
+            bar.frame.height,
+            110,
+            "The tab bar grew to \(bar.frame.height) at the largest text size, so its titles are wrapping inside it"
+        )
+
+        let tabs = ["tab-shop", "tab-search", "tab-bag", "tab-account"].map { app.buttons[$0] }
+        for tab in tabs {
+            XCTAssertTrue(tab.exists, "A tab item is missing at the largest text size")
+        }
+        for first in 0..<tabs.count {
+            for second in (first + 1)..<tabs.count {
+                XCTAssertFalse(
+                    tabs[first].frame.intersects(tabs[second].frame),
+                    "Two tab items overlap at the largest text size: \(tabs[first].frame) and \(tabs[second].frame)"
+                )
+            }
+        }
+
+        let tile = app.descendants(matching: .any).matching(identifier: "department-women").firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: 20), "No department tile at the largest text size")
+        XCTAssertGreaterThanOrEqual(
+            tile.frame.width,
+            150,
+            "A department tile is \(tile.frame.width) wide at the largest text size, too narrow for its name"
+        )
+        XCTAssertGreaterThanOrEqual(
+            tile.frame.height,
+            110,
+            "A department tile is \(tile.frame.height) tall at the largest text size, so its name has no room"
+        )
+
+        let notice = app.descendants(matching: .any).matching(identifier: "home-notice").firstMatch
+        let pills = app.descendants(matching: .any).matching(identifier: "home-pills").firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 20), "No home notice at the largest text size")
+        XCTAssertTrue(pills.waitForExistence(timeout: 20), "No pill row at the largest text size")
+        XCTAssertLessThanOrEqual(
+            notice.frame.maxY,
+            pills.frame.minY + 0.5,
+            "The notice covers the pill row: notice \(notice.frame), pills \(pills.frame)"
+        )
+
+        let hero = app.descendants(matching: .any).matching(identifier: "home-hero").firstMatch
+        var scrolls = 0
+        while hero.exists == false && scrolls < 4 {
+            app.swipeUp()
+            scrolls += 1
+        }
+        XCTAssertTrue(hero.exists, "The A-List panel never appeared while scrolling at the largest text size")
+        if hero.exists {
+            XCTAssertGreaterThanOrEqual(
+                hero.frame.height,
+                200,
+                "The A-List panel is \(hero.frame.height) tall at the largest text size, so its lines are being cut"
+            )
+        }
+    }
 }
