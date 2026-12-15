@@ -96,14 +96,14 @@ struct BagView: View {
                                 #if DEBUG
                                 // The capture workflow photographs these lines. They sit above the
                                 // lines, not in the footer, so a long bag cannot push them off screen.
-                                if shop.bagRestoreNote.isEmpty == false {
+                                if CaptureNotes.isOn, shop.bagRestoreNote.isEmpty == false {
                                     Text("Capture note: \(shop.bagRestoreNote)")
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
                                         .textCase(nil)
                                         .accessibilityIdentifier("bag-restore-note")
                                 }
-                                if shop.bagRefreshSummary.isEmpty == false {
+                                if CaptureNotes.isOn, shop.bagRefreshSummary.isEmpty == false {
                                     Text("Capture note: \(shop.bagRefreshSummary)")
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
