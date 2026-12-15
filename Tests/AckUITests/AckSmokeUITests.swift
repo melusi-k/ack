@@ -149,6 +149,14 @@ final class AckSmokeUITests: XCTestCase {
             checkout.frame.minY,
             "The first bag line is behind the checkout bar: line \(firstLine.frame), button \(checkout.frame)"
         )
+        // At this size the title sat in the column beside the stepper, three words wide, and wrapped
+        // to "Tou / ghe / es...". The row stacks, so the title runs the width it has left under the
+        // photo: a real column, not a sliver.
+        XCTAssertGreaterThanOrEqual(
+            firstLine.frame.width,
+            200,
+            "The bag line's title is squeezed into \(firstLine.frame.width) at the largest text size"
+        )
 
         app.terminate()
 
