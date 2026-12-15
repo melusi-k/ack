@@ -38,6 +38,7 @@ struct HomeHeaderView: View {
                     .scaledToFit()
                     .frame(height: 24)
                     .accessibilityLabel("Ackermans")
+                    .accessibilityIdentifier("home-wordmark")
 
                 Spacer(minLength: 12)
             }
