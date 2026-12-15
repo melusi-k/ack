@@ -1,0 +1,1 @@
+about-dark, app unreleased (0.1.900001, build 900001), head 9c0b6d74e412f5b19574caf5c78c7b83a81ff9e8, text size large, simulator iPhone 17 Pro, capture run https://github.com/melusi-k/ack/actions/runs/49508689192
