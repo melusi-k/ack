@@ -9,6 +9,10 @@ import Testing
 /// text size it is dropped, because a line through a muted label at that size reads as damage rather
 /// than as "sold out", and the words say it instead. These tests pin the rule, so a change that puts
 /// the strike back at the largest size fails here rather than in a screenshot.
+///
+/// `.accessibility5` is DynamicTypeSize's name for the largest accessibility size, the one the capture
+/// runs launch with as `accessibility-extra-extra-extra-large`; `accessibilityExtraExtraExtraLarge`
+/// is the UIContentSizeCategory spelling and does not exist on DynamicTypeSize.
 struct SizeTileStyleTests {
 
     @Test func aSoldOutSizeIsStruckThroughAtTheNormalSizes() {
@@ -26,7 +30,7 @@ struct SizeTileStyleTests {
     }
 
     @Test func aSoldOutSizeSaysSoInWordsAtTheAccessibilitySizes() {
-        for size in [DynamicTypeSize.accessibility1, .accessibility3, .accessibilityExtraExtraExtraLarge] {
+        for size in [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5] {
             let name = String(describing: size)
             #expect(
                 SizeTileStyle.strikesThrough(isAvailable: false, dynamicTypeSize: size) == false,
@@ -40,7 +44,7 @@ struct SizeTileStyleTests {
     }
 
     @Test func aSizeTheStoreCanSellIsNeverStruckOrCalledSoldOut() {
-        for size in [DynamicTypeSize.large, .accessibilityExtraExtraExtraLarge] {
+        for size in [DynamicTypeSize.large, .accessibility5] {
             #expect(SizeTileStyle.strikesThrough(isAvailable: true, dynamicTypeSize: size) == false)
             #expect(SizeTileStyle.saysSoldOut(isAvailable: true, dynamicTypeSize: size) == false)
         }
