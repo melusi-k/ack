@@ -14,6 +14,7 @@ enum AccountRoute: Hashable {
 
 struct AccountView: View {
     @Environment(WishlistStore.self) private var wishlist
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// The store, so the saved grid can ask what the saved products are now.
     let client: any StorefrontClient
     /// The catalogue, so the capture of a stale list can save products the shop really has.
@@ -41,6 +42,10 @@ struct AccountView: View {
                 saved
                     .id(TabTop.marker)
 
+                if dynamicTypeSize == .accessibility5 {
+                    storeServices
+                }
+
                 // Orders, addresses and payment methods: the reference has them, and each needs the
                 // customer account sign-in that is deferred, so each row says so and opens nothing.
                 Section {
@@ -60,31 +65,8 @@ struct AccountView: View {
                     Text("These need the store's customer account sign-in, which this build does not have yet. The rows are here so the tab matches the app; they open nothing until sign-in exists.")
                 }
 
-                Section {
-                    ForEach(AccountService.all) { service in
-                        Button {
-                            openService = service
-                        } label: {
-                            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(service.title)
-                                        .foregroundStyle(.primary)
-                                    Text(service.detail)
-                                        .font(.footnote)
-                                        .foregroundStyle(.secondary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                                Spacer(minLength: 8)
-                                Image(systemName: "arrow.up.right.square")
-                                    .foregroundStyle(.tertiary)
-                            }
-                        }
-                        .accessibilityHint("Opens the store's website inside the app")
-                    }
-                } header: {
-                    Text("Store services")
-                } footer: {
-                    Text("Each of these opens \(AccountService.storeDomain) inside the app. They are the store's website, not screens this app built.")
+                if dynamicTypeSize != .accessibility5 {
+                    storeServices
                 }
 
                 Section {
@@ -98,11 +80,19 @@ struct AccountView: View {
                     LabeledContent("Store", value: AccountService.storeDomain)
                 }
             }
+            #if DEBUG
+            .task {
+                guard ProcessInfo.processInfo.arguments.contains("-captureAccountServices") else { return }
+                try? await Task.sleep(for: .seconds(3))
+                proxy.scrollTo("account-services", anchor: .top)
+            }
+            #endif
             .onChange(of: reselection.count(for: .account)) { _, _ in
                 withAnimation { proxy.scrollTo(TabTop.marker, anchor: .top) }
             }
             }
             .navigationTitle("Account")
+            .navigationBarTitleDisplayMode(dynamicTypeSize == .accessibility5 ? .inline : .automatic)
             .navigationDestination(for: AccountRoute.self) { route in
                 switch route {
                 case .saved:
@@ -121,6 +111,45 @@ struct AccountView: View {
         }
     }
 
+    private var storeServices: some View {
+        Section {
+            ForEach(AccountService.all) { service in
+                Button {
+                    openService = service
+                } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(service.title)
+                                .foregroundStyle(BrandTokens.ColorRole.textPrimary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if dynamicTypeSize != .accessibility5 {
+                                Text(service.detail)
+                                    .font(.footnote)
+                                    .foregroundStyle(BrandTokens.ColorRole.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        Spacer(minLength: 8)
+                        Image(systemName: "arrow.up.right.square")
+                            .foregroundStyle(BrandTokens.ColorRole.textSecondary)
+                            .accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
+                }
+                // Automatic list-button tint also tinted the secondary copy green, leaving it
+                // too faint in dark mode. These rows use the same text tokens as the rest of Account.
+                .buttonStyle(.plain)
+                .accessibilityHint(dynamicTypeSize == .accessibility5
+                                   ? service.detail
+                                   : "Opens the store's website inside the app")
+            }
+        } header: {
+            Text("Store services").id("account-services")
+        } footer: {
+            Text("Each of these opens \(AccountService.storeDomain) inside the app. They are the store's website, not screens this app built.")
+        }
+    }
+
     private var saved: some View {
         Section {
             NavigationLink(value: AccountRoute.saved) {
@@ -131,7 +160,9 @@ struct AccountView: View {
                 }
             }
         } footer: {
-            Text("Your wishlist lives on this phone only. There is no account to keep it, so deleting the app deletes it.")
+            if dynamicTypeSize != .accessibility5 {
+                Text("Your wishlist lives on this phone only. There is no account to keep it, so deleting the app deletes it.")
+            }
         }
     }
 
