@@ -417,6 +417,7 @@ struct ProductDetailView: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .disabled(selection.isSoldOut)
+            .accessibilityHint(selection.isSoldOut ? "Every size is out of stock, so this product cannot be added to the bag." : "")
             .accessibilityIdentifier("add-to-bag")
 
             if let note = addBarNote, dynamicTypeSize.isAccessibilitySize == false {
