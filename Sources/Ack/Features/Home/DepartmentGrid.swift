@@ -13,8 +13,14 @@ struct DepartmentGrid: View {
 
     @State private var images: [String: URL] = [:]
 
+    /// Five tiles across is the reference's shape at the default text size. At an accessibility
+    /// size a fifth of the screen cannot hold a department's name, so the grid drops to two columns
+    /// and the names wrap instead of being cut down to "Wo...".
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     private var columns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: 8), count: HomeDepartments.columns)
+        let count = dynamicTypeSize.isAccessibilitySize ? 2 : HomeDepartments.columns
+        return Array(repeating: GridItem(.flexible(), spacing: 8), count: count)
     }
 
     var body: some View {
@@ -24,6 +30,7 @@ struct DepartmentGrid: View {
                     tile(department)
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("department-\(department.handle)")
             }
         }
         .padding(.horizontal)
@@ -40,8 +47,9 @@ struct DepartmentGrid: View {
             Text(department.title)
                 .font(BrandTokens.Typography.caption.weight(.medium))
                 .foregroundStyle(BrandTokens.ColorRole.textPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(department.title)
