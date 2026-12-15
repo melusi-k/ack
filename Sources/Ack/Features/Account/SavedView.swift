@@ -8,6 +8,7 @@ import SwiftUI
 /// prices these are.
 struct SavedView: View {
     @Environment(WishlistStore.self) private var wishlist
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let client: any StorefrontClient
 
     #if DEBUG
@@ -28,14 +29,14 @@ struct SavedView: View {
     }
     #endif
 
-    /// The grid's column rule: always two columns. An adaptive grid gives a single saved product one
-    /// full-width column, which is the case a new shopper meets first; two fixed columns make one
-    /// saved product a card the same size as any other.
+    /// Two columns at standard sizes, one full row per product when text needs the space.
     static let columns = [
         GridItem(.flexible(), spacing: 16),
         GridItem(.flexible(), spacing: 16)
     ]
-    private var columns: [GridItem] { Self.columns }
+    private var columns: [GridItem] {
+        dynamicTypeSize.isAccessibilitySize ? [GridItem(.flexible())] : Self.columns
+    }
 
     var body: some View {
         ScrollView {
@@ -48,7 +49,9 @@ struct SavedView: View {
                 .padding(.top, 48)
             } else {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("On this phone only. Kept here, not on an account, so deleting the app deletes it.")
+                    Text(dynamicTypeSize.isAccessibilitySize
+                         ? "Saved on this phone only. Deleting the app deletes it."
+                         : "On this phone only. Kept here, not on an account, so deleting the app deletes it.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal)
@@ -134,14 +137,15 @@ extension SavedView {
             ProductDetailView(product: product)
         } label: {
             VStack(alignment: .leading, spacing: 6) {
-                savedPhoto(product)
-                Text(product.title)
-                    .font(.subheadline.weight(.medium))
-                    .lineLimit(2)
-                Text(Money.zar(product.price))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                if dynamicTypeSize.isAccessibilitySize {
+                    savedPhoto(product)
+                        .frame(width: 76, height: 101)
+                } else {
+                    savedPhoto(product)
+                }
+                SavedProductLabels(title: product.title, price: Money.zar(product.price))
             }
+            .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : nil, alignment: .leading)
             .background(
                 GeometryReader { proxy in
                     Color.clear.preference(
@@ -176,6 +180,36 @@ extension SavedView {
             .background(BrandTokens.ColorRole.surfaceRaised)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .accessibilityHidden(true)
+    }
+}
+
+/// The product name and amount stay together, and neither gives up vertical space to the photo.
+struct SavedProductLabels: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let title: String
+    let price: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            titleLabel
+            priceLabel
+        }
+    }
+
+    var titleLabel: some View {
+        Text(title)
+            .font(.subheadline.weight(.medium))
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+            .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
+    }
+
+    var priceLabel: some View {
+        Text(price)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 1 : nil)
+            .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.8 : 1)
+            .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
     }
 }
 
