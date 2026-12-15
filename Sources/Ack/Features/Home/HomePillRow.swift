@@ -25,6 +25,8 @@ struct HomePillRow: View {
             }
             .padding(.horizontal)
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("home-pills")
     }
 
     private func pill(_ title: String, isSelected: Bool) -> some View {
