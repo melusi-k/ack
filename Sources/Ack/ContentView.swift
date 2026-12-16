@@ -74,6 +74,12 @@ struct ContentView: View {
                                 ProductDetailView(product: product)
                             }
                         }
+                        .navigationDestination(for: HomeRoute.self) { route in
+                            switch route {
+                            case .forYou:
+                                ForYouView(client: client)
+                            }
+                        }
                 }
                 .toolbar(.hidden, for: .tabBar)
             }
