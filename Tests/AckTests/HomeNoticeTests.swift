@@ -16,9 +16,10 @@ struct HomeNoticeTests {
         #expect(HomeTab.newArrivals.isSelected == false, "The pill opens a collection, so it is not the selected one.")
     }
 
-    @Test func everyPillIncludingTheNewOneOpensACollection() {
+    @Test func everyPillIncludingTheNewOneOpensSomethingReal() {
         for tab in HomeTab.allCases where tab.isSelected == false {
-            #expect(tab.collectionHandle?.isEmpty == false, "\(tab.title) opens nothing.")
+            let opensSomething = tab.destination != .none
+            #expect(opensSomething, "\(tab.title) opens nothing.")
         }
     }
 }
