@@ -88,7 +88,11 @@ struct ShopView: View {
             }
         }
         .sheet(isPresented: $isShowingFilters) {
-            FilterSheet(filter: $bindableShop.catalogueFilter, subject: "products") {
+            FilterSheet(
+                filter: $bindableShop.catalogueFilter,
+                subject: "products",
+                sizes: FilterSizes.options(for: shop.products, including: shop.catalogueFilter.sizes)
+            ) {
                 await shop.loadCatalogue()
             }
         }

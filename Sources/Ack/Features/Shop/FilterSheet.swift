@@ -20,14 +20,15 @@ struct FilterSheet: View {
     /// is the catalogue's case: the pill above it is the category, and offering it again would be a
     /// second way to say the same thing.
     var categories: [FilterCategory] = []
+    /// The sizes this sheet offers, in the order it draws them. The screens that show it pass the
+    /// sizes the products in front of the shopper carry, so a department that sells baby, kids' or
+    /// shoe sizes can be narrowed by them; `FilterSizes.standard` is what a screen that has loaded
+    /// nothing offers.
+    var sizes: [String] = FilterSizes.standard
     /// What to load when the shopper accepts the filters.
     let apply: () async -> Void
 
     @Environment(\.dismiss) private var dismiss
-
-    /// The sizes a shopper looks for first. The store's own size lists are wider; the search text is
-    /// what reaches the rest.
-    private let sizes = ["XS", "S", "M", "L", "XL", "6", "8", "10", "12", "14", "16"]
 
     private let ranges = [
         PriceRange(minimum: 0, maximum: 150),
