@@ -27,7 +27,8 @@ struct SearchView: View {
                     FilterSheet(
                         filter: $bindableShop.filter,
                         subject: "results",
-                        categories: Self.categories
+                        categories: Self.categories,
+                        sizes: FilterSizes.options(for: shop.searchResults, including: shop.filter.sizes)
                     ) {
                         await shop.search()
                     }
