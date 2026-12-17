@@ -8,8 +8,13 @@ import SwiftUI
 /// prices these are.
 struct SavedView: View {
     @Environment(WishlistStore.self) private var wishlist
+    /// The bag, so a saved product can be added to it without opening the product page first.
+    @Environment(ShopStore.self) private var shop
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let client: any StorefrontClient
+
+    /// The saved product whose size choice is open, if any.
+    @State private var quickAddProduct: Product?
 
     #if DEBUG
     /// The card's frame and the heart's, measured so the capture can say where each one sits.
@@ -103,6 +108,24 @@ struct SavedView: View {
                                         .foregroundStyle(.secondary)
                                         .accessibilityIdentifier("saved-price-note-\(saved.id)")
                                 }
+
+                                // The way back into the bag. The bag's "Save for later" puts a line
+                                // here, and until now the only way out of the wishlist was the
+                                // product page, so the loop only went one way.
+                                let savedProduct = wishlist.current(saved) ?? saved
+                                let decision = QuickAdd.forSaved(
+                                    savedProduct,
+                                    isMissingFromShop: wishlist.isMissingFromShop(saved)
+                                )
+                                if decision != .unavailable {
+                                    QuickAddControl(
+                                        product: savedProduct,
+                                        decision: decision,
+                                        onChooseSize: { quickAddProduct = $0 }
+                                    )
+                                    .padding(.top, 2)
+                                    .accessibilityIdentifier("saved-add-\(saved.id)")
+                                }
                             }
                         }
                     }
@@ -121,6 +144,17 @@ struct SavedView: View {
         }
         #endif
         .task { await wishlist.refresh(using: client) }
+        .fullScreenCover(item: $quickAddProduct) { product in
+            SizeChoiceDialog(
+                product: product,
+                onPick: { size in
+                    shop.add(product, size: size)
+                    quickAddProduct = nil
+                },
+                onCancel: { quickAddProduct = nil }
+            )
+            .presentationBackground(Color.clear)
+        }
         .navigationTitle("Wishlist")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -233,5 +267,6 @@ private struct SavedHeartFrameKey: PreferenceKey {
     NavigationStack {
         SavedView(client: FixtureStorefrontClient())
             .environment(WishlistStore(defaults: UserDefaults(suiteName: "preview") ?? .standard))
+            .environment(ShopStore(client: FixtureStorefrontClient(), isSampleCatalogue: true))
     }
 }

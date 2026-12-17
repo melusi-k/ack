@@ -34,6 +34,17 @@ enum QuickAdd: Equatable {
         return .chooseSize(buyable)
     }
 
+    /// What the saved grid offers for a product on the wishlist.
+    ///
+    /// The list keeps a product the shop no longer has, so the shopper can see what they saved, but
+    /// it offers no add for it: a bag line the shop cannot fulfil is not something to hand someone,
+    /// and the copy saved on the phone can still say the product is in stock. Everything else is the
+    /// same decision a product card makes.
+    static func forSaved(_ product: Product, isMissingFromShop: Bool) -> QuickAdd {
+        guard isMissingFromShop == false else { return .unavailable }
+        return forProduct(product)
+    }
+
     /// True when tapping the card's add control opens a size choice rather than adding.
     var asksForSize: Bool {
         if case .chooseSize = self { return true }
