@@ -9,7 +9,7 @@ struct HomeTabsAndGridTests {
     // MARK: - The pill row
 
     @Test func onlyTheTabsThatLeadSomewhereShip() {
-        #expect(HomeTab.allCases.map(\.title) == ["Home", "Flash Sale", "New Arrivals", "Shop Edit"])
+        #expect(HomeTab.allCases.map(\.title) == ["Home", "For You", "Flash Sale", "New Arrivals", "Shop Edit"])
     }
 
     @Test func exactlyOnePillIsTheSelectedOne() {
@@ -17,12 +17,23 @@ struct HomeTabsAndGridTests {
         #expect(selected == [.home], "Home is the screen the row sits on and the only selected pill.")
     }
 
-    @Test func everyOtherPillOpensAStoreCollection() {
+    @Test func everyPillButHomeOpensSomethingReal() {
         for tab in HomeTab.allCases where tab.isSelected == false {
-            #expect(tab.collectionHandle?.isEmpty == false, "\(tab.title) opens nothing.")
+            let opensSomething = tab.destination != .none
+            #expect(opensSomething, "\(tab.title) opens nothing.")
         }
+    }
+
+    @Test func forYouOpensTheAppsOwnScreenRatherThanACollection() {
+        #expect(HomeTab.forYou.destination == .forYou)
+        #expect(HomeTab.forYou.collectionHandle == nil)
+    }
+
+    @Test func theStorePillsStillOpenTheirOwnCollections() {
         #expect(HomeTab.home.collectionHandle == nil)
         #expect(HomeTab.flashSale.collectionHandle == "sale")
+        #expect(HomeTab.newArrivals.collectionHandle == "new-arrivals")
+        #expect(HomeTab.shopEdit.collectionHandle == "the-resort-shop")
     }
 
     // MARK: - The department grid
