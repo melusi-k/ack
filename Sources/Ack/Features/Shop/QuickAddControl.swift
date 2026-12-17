@@ -9,6 +9,11 @@ import SwiftUI
 struct QuickAddControl: View {
     let product: Product
 
+    /// What this control offers. Nil means it works the decision out from the product, which is what
+    /// a product card wants; the saved grid passes its own, because a saved product the shop no
+    /// longer has offers no add even when the copy saved on the phone says it is in stock.
+    var decision: QuickAdd? = nil
+
     /// Called when this product needs a size picked. The grid owns that sheet, so it presents once
     /// above the grid rather than from a card that can scroll out of the way.
     var onChooseSize: (Product) -> Void = { _ in }
@@ -16,7 +21,7 @@ struct QuickAddControl: View {
     @Environment(ShopStore.self) private var shop
     @State private var didAdd = false
 
-    private var quickAdd: QuickAdd { QuickAdd.forProduct(product) }
+    private var quickAdd: QuickAdd { decision ?? QuickAdd.forProduct(product) }
 
     var body: some View {
         switch quickAdd {
